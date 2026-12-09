@@ -1,0 +1,264 @@
+{
+  "version": "1.0.0",
+  "ecosystem": "eOlimpo Enterprise",
+  "default_fallback_saas": "OptiCore",
+  "saas_verticals": [
+    {
+      "target_saas": "OptiAbarrotes",
+      "display_name": "OptiAbarrotes POS & Distribución",
+      "sector": "Comercio Minorista y Consumo Masivo",
+      "description": "Bodegas, minimarkets, distribuidoras de abarrotes, mercados mayoristas y tiendas de conveniencia.",
+      "categories": [
+        "Bodega",
+        "Minimarket",
+        "Distribuidora de Abarrotes",
+        "Licorería",
+        "Verdulería y Frutería",
+        "Carnicería y Avícola"
+      ],
+      "keywords": [
+        "abarrotes",
+        "bodega",
+        "minimarket",
+        "market",
+        "bebidas",
+        "licoreria",
+        "distribuidora",
+        "mayorista",
+        "viveres",
+        "supermercado",
+        "frutas",
+        "verduras",
+        "carniceria",
+        "lacteos",
+        "arroz",
+        "azucar"
+      ]
+    },
+    {
+      "target_saas": "OptiClean",
+      "display_name": "OptiClean Lavanderías & Saneamiento",
+      "sector": "Servicios de Limpieza y Mantenimiento",
+      "description": "Lavanderías, tintorerías, venta de insumos de limpieza, fumigación y servicios de saneamiento ambiental.",
+      "categories": [
+        "Lavandería",
+        "Tintorería",
+        "Productos de Limpieza",
+        "Fumigación y Desinfección",
+        "Limpieza Industrial",
+        "Lavado de Autos"
+      ],
+      "keywords": [
+        "lavanderia",
+        "tintoreria",
+        "limpieza",
+        "detergente",
+        "desinfeccion",
+        "fumigacion",
+        "saneamiento",
+        "planchado",
+        "carwash",
+        "lavado",
+        "quimicos",
+        "aseo",
+        "higiene"
+      ]
+    },
+    {
+      "target_saas": "OptiSalud",
+      "display_name": "OptiSalud Clínicas & Boticas",
+      "sector": "Salud y Bienestar",
+      "description": "Boticas, farmacias, consultorios médicos, odontología, laboratorios clínicos, ópticas y veterinarias.",
+      "categories": [
+        "Botica y Farmacia",
+        "Clínica y Consultorio",
+        "Odontología",
+        "Óptica",
+        "Laboratorio Clínico",
+        "Veterinaria",
+        "Fisioterapia"
+      ],
+      "keywords": [
+        "botica",
+        "farmacia",
+        "clinica",
+        "dental",
+        "odontologia",
+        "medico",
+        "doctor",
+        "salud",
+        "laboratorio",
+        "optica",
+        "lentes",
+        "veterinaria",
+        "medicamentos",
+        "terapia",
+        "fisioterapia",
+        "diagnostico"
+      ]
+    },
+    {
+      "target_saas": "OptiLuxury",
+      "display_name": "OptiLuxury Joyería & Alta Gama",
+      "sector": "Bienes de Lujo y Estética Premium",
+      "description": "Joyerías, relojerías, perfumerías de nicho, spas premium, hoteles boutique y concesionarios exclusivos.",
+      "categories": [
+        "Joyería y Relojería",
+        "Perfumería Premium",
+        "Spa y Estética Exclusiva",
+        "Decoración de Lujo",
+        "Regalos Corporativos Premium"
+      ],
+      "keywords": [
+        "joyeria",
+        "joyas",
+        "oro",
+        "plata",
+        "diamantes",
+        "relojeria",
+        "relojes",
+        "perfumeria",
+        "luxury",
+        "lujo",
+        "boutique",
+        "spa",
+        "estetica",
+        "premium",
+        "exclusivo",
+        "diamante"
+      ]
+    },
+    {
+      "target_saas": "OptiModa",
+      "display_name": "OptiModa Textil & Retail Fashion",
+      "sector": "Moda, Calzado y Confecciones",
+      "description": "Tiendas de ropa, confecciones textiles (Gamarra/talleres), calzado, carteras y accesorios de moda.",
+      "categories": [
+        "Ropa y Vestimenta",
+        "Calzado y Zapatillas",
+        "Confección Textil",
+        "Accesorios y Carteras",
+        "Ropa Deportiva",
+        "Sastrería"
+      ],
+      "keywords": [
+        "moda",
+        "ropa",
+        "calzado",
+        "zapatos",
+        "zapatillas",
+        "textil",
+        "confeccion",
+        "gamarra",
+        "polo",
+        "camisa",
+        "vestido",
+        "jeans",
+        "carteras",
+        "sastreria",
+        "fashion",
+        "prendas",
+        "indumentaria"
+      ]
+    },
+    {
+      "target_saas": "OptiTech",
+      "display_name": "OptiTech Electrónica & Soporte TI",
+      "sector": "Tecnología, Electrónica y Telecomunicaciones",
+      "description": "Tiendas de celulares, laptops, accesorios tech, servicio técnico electrónico, CCTV y desarrollo de software.",
+      "categories": [
+        "Celulares y Accesorios",
+        "Cómputo y Laptops",
+        "Servicio Técnico Electrónico",
+        "Seguridad Electrónica y CCTV",
+        "Software y Redes"
+      ],
+      "keywords": [
+        "tech",
+        "tecnologia",
+        "celulares",
+        "smartphones",
+        "laptop",
+        "computadora",
+        "pc",
+        "soporte",
+        "reparacion",
+        "electronica",
+        "cctv",
+        "camaras",
+        "redes",
+        "software",
+        "sistemas",
+        "gamer",
+        "accesorios",
+        "impresoras"
+      ]
+    },
+    {
+      "target_saas": "OptiGastro",
+      "display_name": "OptiGastro Restaurantes & Foodservice",
+      "sector": "Gastronomía y Alimentos Preparados",
+      "description": "Restaurantes, pollerías, cevicherías, cafeterías, pastelerías, panaderías, bares y catering.",
+      "categories": [
+        "Restaurante",
+        "Cevichería",
+        "Pollería y Parrillas",
+        "Cafetería y Pastelería",
+        "Panadería",
+        "Catering y Delivery de Comida",
+        "Bar y Restobar"
+      ],
+      "keywords": [
+        "restaurante",
+        "cevicheria",
+        "polleria",
+        "parrilla",
+        "chifa",
+        "cafe",
+        "cafeteria",
+        "pasteleria",
+        "panaderia",
+        "tortas",
+        "postres",
+        "catering",
+        "comida",
+        "gastronomia",
+        "menu",
+        "bar",
+        "restobar",
+        "pizzeria",
+        "hamburguesas",
+        "sushi"
+      ]
+    },
+    {
+      "target_saas": "OptiCore",
+      "display_name": "OptiCore PyME Universal",
+      "sector": "Servicios Generales y Comercio Diverso",
+      "description": "Plataforma base multi-rubro para negocios que no pertenecen a una vertical especializada (ferreterías, imprentas, logística, consultoría, construcción).",
+      "categories": [
+        "Servicios Profesionales",
+        "Ferretería y Construcción",
+        "Imprenta y Publicidad",
+        "Transporte y Logística",
+        "Educación y Capacitación",
+        "Otros Negocios"
+      ],
+      "keywords": [
+        "ferreteria",
+        "imprenta",
+        "transporte",
+        "logistica",
+        "consultoria",
+        "construccion",
+        "inmobiliaria",
+        "servicios",
+        "taller",
+        "mecanica",
+        "estudio",
+        "contabilidad",
+        "abogados"
+      ]
+    }
+  ]
+}

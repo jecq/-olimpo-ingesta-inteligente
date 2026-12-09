@@ -1,0 +1,62 @@
+{
+  "version": "1.0.0",
+  "currency": "PEN",
+  "currency_symbol": "S/",
+  "tax_note": "Precios expresados en Soles (PEN), no incluyen IGV (18%).",
+  "digital_assets": {
+    "website": {
+      "code": "SRV-WEB-01",
+      "name": "Landing Web Corporativa + Dominio .pe/.com",
+      "short_label": "Sitio Web",
+      "description": "Sitio web responsive optimizado para móviles, ficha Google Business y botón directo a WhatsApp.",
+      "setup_pen": 490.0,
+      "monthly_maintenance_pen": 69.0,
+      "priority": 1
+    },
+    "ecommerce": {
+      "code": "SRV-SHOP-01",
+      "name": "Mini-Tienda Virtual + Catálogo SKU & Yape/Plin",
+      "short_label": "Tienda Virtual",
+      "description": "Catálogo interactivo con Tarjeta Viva, carrito rápido, integración Yape/Plin y pedidos a WhatsApp.",
+      "setup_pen": 690.0,
+      "monthly_maintenance_pen": 99.0,
+      "priority": 1
+    },
+    "facebook": {
+      "code": "SRV-FB-01",
+      "name": "Fanpage Facebook Profesional + Meta Business",
+      "short_label": "Facebook",
+      "description": "Creación/optimización de página comercial, portada corporativa, catálogo sincronizado y respuestas automáticas.",
+      "setup_pen": 180.0,
+      "monthly_maintenance_pen": 45.0,
+      "priority": 2
+    },
+    "instagram": {
+      "code": "SRV-IG-01",
+      "name": "Perfil Instagram Comercial + Bio Link & Destacadas",
+      "short_label": "Instagram",
+      "description": "Configuración de cuenta profesional, kit gráfico inicial (6 piezas) y enlace a Tarjeta Viva.",
+      "setup_pen": 220.0,
+      "monthly_maintenance_pen": 55.0,
+      "priority": 2
+    },
+    "tiktok": {
+      "code": "SRV-TT-01",
+      "name": "Cuenta TikTok Business + Plantillas de Video",
+      "short_label": "TikTok",
+      "description": "Alta comercial en TikTok, guionización inicial de 3 videos cortos de catálogo y enlace directo.",
+      "setup_pen": 240.0,
+      "monthly_maintenance_pen": 60.0,
+      "priority": 3
+    }
+  },
+  "integral_package": {
+    "code": "PKG-OLIMPO-360",
+    "name": "Paquete Digital Integral eOlimpo 360",
+    "description": "Incluye Sitio Web, Mini-Tienda Virtual con Tarjeta Viva, alta y optimización en Facebook, Instagram y TikTok + onboarding al SaaS Opti correspondiente.",
+    "included_assets": ["website", "ecommerce", "facebook", "instagram", "tiktok"],
+    "setup_pen": 1290.0,
+    "monthly_maintenance_pen": 199.0,
+    "min_missing_assets_to_recommend": 3
+  }
+}

@@ -1,0 +1,58 @@
+services:
+  ingesta-api:
+    build:
+      context: ./01-ingesta-api
+      dockerfile: Dockerfile
+    container_name: olimpo-ingesta-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 8000
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+      ALLOW_DEMO_FALLBACK: ${ALLOW_DEMO_FALLBACK:-true}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///./data/olimpo_ingesta.db}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      API_PUBLIC_BASE_URL: ${API_PUBLIC_BASE_URL:-http://localhost:8000}
+      TAXONOMY_PATH: /app/taxonomy.json
+      TARIFARIO_PATH: /app/tarifario.json
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-12}
+    volumes:
+      - ingesta_data:/app/data
+      - ingesta_static:/app/static
+      - ./01-ingesta-api/taxonomy.json:/app/taxonomy.json:ro
+      - ./01-ingesta-api/tarifario.json:/app/tarifario.json:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  tarjeta-viva-web:
+    build:
+      context: ./02-tarjeta-viva-web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    container_name: olimpo-tarjeta-viva-web
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      INTERNAL_API_BASE_URL: http://ingesta-api:8000
+    depends_on:
+      ingesta-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  ingesta_data:
+  ingesta_static:

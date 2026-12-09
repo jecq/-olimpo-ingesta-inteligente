@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Generated static artifacts
+01-ingesta-api/static/cards/*
+!01-ingesta-api/static/cards/.gitkeep
+01-ingesta-api/static/crops/*
+!01-ingesta-api/static/crops/.gitkeep
+01-ingesta-api/data/*
+!01-ingesta-api/data/.gitkeep
+01-ingesta-api/models/*.pb
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+firebase-debug.log
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+03-app-campo-flutter/build/
