@@ -17,3 +17,16 @@
 
 ## ADR-005 · Deduplicación Multi-Clave y Cola Diferida Olimpo Labs
 - **Decisión:** Consolidar comercios por `whatsapp_e164`, `ruc`, `(normalized_name, zone_id)` y proximidad PostGIS `<= 50 m`. Rubros sin vertical asignada (`PENDING_LABS`) se encolan en `q_labs_deferred` con retardo de `3600–7200 s`.
+
+## ADR-006 · Visión Adaptativa sin Jaula `1.6:1` y Bloqueo de Recortes de Texto
+- **Decisión:** Preservar la geometría nativa de tarjetas horizontales/verticales/cuadradas y brochures, omitir homografía en `FREE_PHOTO`, rechazar imágenes borrosas antes de Gemini (`REJECTED_UNREADABLE`) y bloquear recortes de texto puro en `crops/*`.
+- **Motivo:** Evitar deformaciones de activos verticales, eliminar falsos SKUs de texto en Mini-Tiendas y reducir consumo de tokens y memoria OpenCV.
+
+## ADR-007 · Auditoría Digital Determinista Basada en Plantilla Única
+- **Decisión:** Desacoplar los pesos, bandas de madurez y precios PEN hacia `schemas/v2/master_audit_template.json` (`MASTER-AUDIT-2026-Q4`), calculando `automation_score`, brechas y cotización exclusivamente por código determinista sobre evidencia real.
+- **Motivo:** Garantizar reproducibilidad comercial y evitar alucinaciones de puntajes o tarifas por el modelo LLM.
+
+## ADR-008 · Despacho Firmado HMAC-SHA256 y Umbral `>= 0.80` hacia `Opti[NN]`
+- **Decisión:** Exigir `confidence_score >= 0.80` y vertical activo en `vertical_registry` para provisión inmediata (`IMMEDIATE`); cualquier rubro nuevo o con menor confianza enruta hacia `PENDING_LABS` en `q_labs_deferred` (`3600–7200 s`) publicando de igual forma la Tarjeta Inteligente.
+- **Motivo:** Proteger la calidad de datos en los SaaS productivos `Opti[NN]` mientras el comerciante obtiene su activo web de inmediato.
+

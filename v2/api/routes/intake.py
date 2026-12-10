@@ -13,9 +13,11 @@ from v2.api.deps import get_intake_dispatcher, get_r2_service
 from v2.api.schemas import (
     CommitIntakeRequest,
     CommitIntakeResponse,
+    DiagnosticAuditSummary,
     JobStatusResponse,
     PresignIntakeRequest,
     PresignIntakeResponse,
+    ProvisioningEventSummary,
     WhatsAppPrefilterRequest,
 )
 from v2.auth.rbac import (
@@ -27,7 +29,12 @@ from v2.auth.rbac import (
 from v2.auth.roles import Role
 from v2.config import get_settings
 from v2.db.session import get_db
-from v2.models.entities import IngestionJob, UserAuth
+from v2.models.entities import (
+    DiagnosticAudit,
+    IngestionJob,
+    ProvisioningEvent,
+    UserAuth,
+)
 from v2.services.r2.client import R2ServiceProtocol
 
 router = APIRouter(prefix="/api/v2/intake", tags=["Intake v2"])
@@ -213,6 +220,11 @@ async def get_intake_job(
         )
 
     assert_job_access(current_user, job)
+    audit_row = db.scalar(select(DiagnosticAudit).where(DiagnosticAudit.job_id == job.id))
+    prov_row = db.scalar(
+        select(ProvisioningEvent).where(ProvisioningEvent.job_id == job.id)
+    )
+
     return JobStatusResponse(
         job_id=job.id,
         user_id=job.user_id,
@@ -223,6 +235,33 @@ async def get_intake_job(
         merchant_id=job.merchant_id,
         rejection_reason=job.rejection_reason,
         result_payload=job.result_payload,
+        diagnostic_audit=(
+            DiagnosticAuditSummary(
+                template_version=audit_row.template_version,
+                automation_score=audit_row.automation_score,
+                maturity_level=audit_row.maturity_level,
+                missing_channels=audit_row.missing_channels_json,
+                recommended_services=audit_row.recommended_services_json,
+                partial_pen=float(audit_row.partial_pen),
+                integral_pen=float(audit_row.integral_pen),
+            )
+            if audit_row is not None
+            else None
+        ),
+        provisioning_event=(
+            ProvisioningEventSummary(
+                event_id=prov_row.event_id,
+                target_vertical=prov_row.target_vertical,
+                routing_mode=prov_row.routing_mode,
+                delivery_status=prov_row.delivery_status,
+                http_status_code=prov_row.http_status_code,
+                external_tenant_id=prov_row.external_tenant_id,
+                scheduled_for_utc=prov_row.scheduled_for_utc,
+                attempts=prov_row.attempts,
+            )
+            if prov_row is not None
+            else None
+        ),
         created_at_utc=job.created_at_utc,
         updated_at_utc=job.updated_at_utc,
     )

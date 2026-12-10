@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
-from v2.api.routes import intake_router, payments_router
+from v2.api.routes import cards_router, intake_router, payments_router
 from v2.config import SettingsV2, get_settings
 
 
@@ -26,6 +26,7 @@ def create_app(settings: SettingsV2 | None = None) -> FastAPI:
 
     app.include_router(intake_router)
     app.include_router(payments_router)
+    app.include_router(cards_router)
     return app
 
 

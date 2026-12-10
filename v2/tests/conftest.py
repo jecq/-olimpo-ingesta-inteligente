@@ -13,7 +13,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi.testclient import TestClient
 from jwt.algorithms import RSAAlgorithm
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from v2.api.deps import get_intake_dispatcher, get_r2_service
 from v2.auth.google_jwt import GoogleJWKSVerifier
@@ -89,8 +89,42 @@ def validate_against_schema(payload: dict[str, Any], schema_filename: str) -> No
     jsonschema.validate(instance=payload, schema=schema)
 
 
-def make_test_image_jpeg(width: int = 960, height: int = 600, color: tuple[int, int, int] = (240, 245, 250)) -> bytes:
+def make_test_image_jpeg(
+    width: int = 960,
+    height: int = 600,
+    color: tuple[int, int, int] = (240, 245, 250),
+) -> bytes:
+    """Genera tarjeta sintética nítida con bloque visual colorido para superar el filtro Laplaciano."""
     img = Image.new("RGB", (width, height), color)
+    draw = ImageDraw.Draw(img)
+    # Cabecera de marca y franjas de texto nítidas (proporcional al lienzo)
+    margin_x = max(12, round(width * 0.04))
+    margin_y = max(12, round(height * 0.06))
+    draw.rectangle(
+        (margin_x, margin_y, width - margin_x, height - margin_y),
+        outline=(15, 23, 42),
+        width=6,
+    )
+    draw.rectangle(
+        (round(width * 0.07), round(height * 0.09), round(width * 0.62), round(height * 0.18)),
+        fill=(37, 99, 235),
+    )
+    # Bloque visual de producto colorido dentro de [200, 120, 620, 480] (escala 0..1000)
+    px1 = round(width * 0.13)
+    py1 = round(height * 0.21)
+    px2 = round(width * 0.47)
+    py2 = round(height * 0.61)
+    draw.rectangle((px1, py1, px2, py2), fill=(234, 88, 12), outline=(124, 45, 18), width=4)
+    draw.ellipse(
+        (px1 + 16, py1 + 16, max(px1 + 24, px2 - 16), max(py1 + 24, py2 - 16)),
+        fill=(16, 185, 129),
+    )
+    # Líneas tipo datos de contacto a la derecha
+    rx1 = round(width * 0.54)
+    rx2 = round(width * 0.88)
+    for row_idx in range(4):
+        ry = round(height * (0.28 + row_idx * 0.11))
+        draw.rectangle((rx1, ry, rx2, ry + max(6, round(height * 0.025))), fill=(30, 41, 59))
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=92)
     return buf.getvalue()

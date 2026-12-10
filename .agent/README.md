@@ -10,5 +10,10 @@ Este directorio define **quién** puede modificar **qué** carpetas y **bajo qu�
 
 ## Activación de Fase 1
 - **Agentes activos:** `01`, `02`, `03`, `09`
-- **Skills obligatorios:** Los 7 archivos en `.agent/skills/`
+- **Skills obligatorios:** Los 7 archivos base en `.agent/skills/`
 - **Schemas vigentes:** Los 3 archivos en `schemas/v2/`
+
+## Activación de Fase 2 (Cerebro Clínico y Bus de Provisión)
+- **Agentes activos:** `01`, `02`, `03`, `04`, `09`
+- **Skills obligatorios:** Los 9 archivos en `.agent/skills/` (incluye `adaptive-vision-pipeline.md` y `digital-maturity-auditor.md`)
+- **Schemas y Plantillas vigentes:** Los 3 JSON Schemas en `schemas/v2/` + `schemas/v2/master_audit_template.json` (`MASTER-AUDIT-2026-Q4`)

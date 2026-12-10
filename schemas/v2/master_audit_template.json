@@ -1,0 +1,118 @@
+{
+  "template_version": "MASTER-AUDIT-2026-Q4",
+  "currency": "PEN",
+  "integral_bundle_discount_pct": 15,
+  "maturity_bands": [
+    { "min": 0, "max": 20, "level": "NIVEL_0_ANALOGICO_PURO" },
+    { "min": 21, "max": 45, "level": "NIVEL_1_PRESENCIA_INFORMAL" },
+    { "min": 46, "max": 70, "level": "NIVEL_2_COMERCIO_SEMIDIGITAL" },
+    { "min": 71, "max": 100, "level": "NIVEL_3_DIGITAL_AVANZADO" }
+  ],
+  "axes": [
+    {
+      "axis_id": "identidad_web",
+      "max_points": 20,
+      "checks": [
+        { "key": "has_website", "points": 12, "missing_channel": "website", "service_code": "SRV_WEB_SMART_CARD" },
+        { "key": "has_ecommerce", "points": 8, "missing_channel": "ecommerce", "service_code": "SRV_OPTI_STOREFRONT" }
+      ]
+    },
+    {
+      "axis_id": "redes_sociales",
+      "max_points": 20,
+      "checks": [
+        { "key": "has_facebook_fanpage", "points": 7, "missing_channel": "facebook", "service_code": "SRV_FANPAGE_SETUP" },
+        { "key": "has_instagram", "points": 7, "missing_channel": "instagram", "service_code": "SRV_INSTAGRAM_PRO" },
+        { "key": "has_tiktok", "points": 6, "missing_channel": "tiktok", "service_code": "SRV_TIKTOK_COMMERCE" }
+      ]
+    },
+    {
+      "axis_id": "canal_conversacional",
+      "max_points": 15,
+      "checks": [
+        { "key": "has_whatsapp", "points": 7, "missing_channel": "whatsapp_business", "service_code": "SRV_WHATSAPP_BUSINESS" },
+        { "key": "has_whatsapp_business", "points": 8, "missing_channel": "whatsapp_business", "service_code": "SRV_WHATSAPP_BUSINESS" }
+      ]
+    },
+    {
+      "axis_id": "catalogo_y_precios",
+      "max_points": 20,
+      "checks": [
+        { "key": "has_structured_catalog", "points": 12, "missing_channel": "catalog", "service_code": "SRV_CATALOG_DIGITIZATION" },
+        { "key": "has_visible_prices", "points": 8, "missing_channel": "catalog", "service_code": "SRV_CATALOG_DIGITIZATION" }
+      ]
+    },
+    {
+      "axis_id": "ubicacion_y_descubrimiento",
+      "max_points": 10,
+      "checks": [
+        { "key": "has_physical_address", "points": 4, "missing_channel": "google_maps", "service_code": "SRV_GOOGLE_MAPS_SEO" },
+        { "key": "has_google_maps_pin", "points": 6, "missing_channel": "google_maps", "service_code": "SRV_GOOGLE_MAPS_SEO" }
+      ]
+    },
+    {
+      "axis_id": "cobranzas_y_pagos",
+      "max_points": 15,
+      "checks": [
+        { "key": "accepts_yape_or_plin", "points": 7, "missing_channel": "digital_payments", "service_code": "SRV_YAPE_PLIN_GUARD" },
+        { "key": "has_verified_gateway_or_antifraud", "points": 8, "missing_channel": "digital_payments", "service_code": "SRV_YAPE_PLIN_GUARD" }
+      ]
+    }
+  ],
+  "service_catalog": {
+    "SRV_WEB_SMART_CARD": {
+      "name": "Tarjeta Digital Inteligente + Subdominio Olimpo",
+      "priority": "HIGH",
+      "reference_price_pen": 79.0,
+      "reason": "Sin presencia web propia ni tarjeta interactiva compartible"
+    },
+    "SRV_OPTI_STOREFRONT": {
+      "name": "Activación SaaS Vertical Opti[NN] + Mini-Tienda",
+      "priority": "HIGH",
+      "reference_price_pen": 149.0,
+      "reason": "Sin tienda online ni gestión automatizada de pedidos/stock"
+    },
+    "SRV_CATALOG_DIGITIZATION": {
+      "name": "Digitalización de Catálogo y Lista de Precios Viva",
+      "priority": "HIGH",
+      "reference_price_pen": 99.0,
+      "reason": "Catálogo desestructurado o sin precios actualizables en línea"
+    },
+    "SRV_YAPE_PLIN_GUARD": {
+      "name": "Cobranza Segura Culqi + Módulo Antifraude Yape/Plin",
+      "priority": "HIGH",
+      "reference_price_pen": 69.0,
+      "reason": "Sin conciliación segura ni bloqueo anti-reutilización de comprobantes"
+    },
+    "SRV_WHATSAPP_BUSINESS": {
+      "name": "Configuración WhatsApp Business + Pedidos Prellenados",
+      "priority": "MEDIUM",
+      "reference_price_pen": 49.0,
+      "reason": "Canal de atención sin automatización comercial de pedidos"
+    },
+    "SRV_FANPAGE_SETUP": {
+      "name": "Creación y Optimización de Fanpage Facebook",
+      "priority": "MEDIUM",
+      "reference_price_pen": 59.0,
+      "reason": "Ausencia de Fanpage comercial enlazada al catálogo"
+    },
+    "SRV_INSTAGRAM_PRO": {
+      "name": "Perfil Profesional Instagram + Vitrina de Productos",
+      "priority": "MEDIUM",
+      "reference_price_pen": 59.0,
+      "reason": "Sin escaparate visual en Instagram para captación orgánica"
+    },
+    "SRV_TIKTOK_COMMERCE": {
+      "name": "Configuración TikTok Comercial + Enlace Vivo",
+      "priority": "LOW",
+      "reference_price_pen": 59.0,
+      "reason": "Canal de alcance masivo aún sin activar"
+    },
+    "SRV_GOOGLE_MAPS_SEO": {
+      "name": "Alta y Verificación de Local en Google Maps",
+      "priority": "LOW",
+      "reference_price_pen": 39.0,
+      "reason": "Comercio sin georreferencia verificada para búsquedas locales"
+    }
+  }
+}

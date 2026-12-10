@@ -50,6 +50,27 @@ class CommitIntakeResponse(BaseModel):
     idempotency_key: str
 
 
+class DiagnosticAuditSummary(BaseModel):
+    template_version: str
+    automation_score: int
+    maturity_level: str
+    missing_channels: list[str]
+    recommended_services: list[dict[str, Any]]
+    partial_pen: float
+    integral_pen: float
+
+
+class ProvisioningEventSummary(BaseModel):
+    event_id: str
+    target_vertical: str
+    routing_mode: str
+    delivery_status: str
+    http_status_code: int | None = None
+    external_tenant_id: str | None = None
+    scheduled_for_utc: datetime | None = None
+    attempts: int
+
+
 class JobStatusResponse(BaseModel):
     job_id: str
     user_id: str
@@ -60,6 +81,8 @@ class JobStatusResponse(BaseModel):
     merchant_id: str | None = None
     rejection_reason: str | None = None
     result_payload: dict[str, Any] | None = None
+    diagnostic_audit: DiagnosticAuditSummary | None = None
+    provisioning_event: ProvisioningEventSummary | None = None
     created_at_utc: datetime
     updated_at_utc: datetime
 
