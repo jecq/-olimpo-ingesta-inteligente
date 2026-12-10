@@ -11,9 +11,13 @@ import type { CardIngestionResponse } from "@/types/ingestion";
 function extractIdFromPathname(): string {
   if (typeof window === "undefined") return "";
   const match = window.location.pathname.match(/^\/card\/([^/?#]+)/);
-  if (!match || !match[1]) return "";
-  const decoded = decodeURIComponent(match[1]);
-  return decoded === "_" ? "" : decoded;
+  if (match && match[1]) {
+    const decoded = decodeURIComponent(match[1]);
+    if (decoded && decoded !== "_") return decoded;
+  }
+  const searchParams = new URLSearchParams(window.location.search);
+  const queryId = (searchParams.get("id") || "").trim();
+  return queryId && queryId !== "_" ? queryId : "";
 }
 
 export function CardDetailClient() {

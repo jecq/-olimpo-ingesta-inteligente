@@ -5,11 +5,11 @@ import type {
 } from "@/types/ingestion";
 
 /**
- * URL pública del backend `01-ingesta-api` desplegado en Railway.
- * Debe configurarse como variable de entorno en Cloudflare Pages (`NEXT_PUBLIC_API_BASE_URL`).
+ * URL pública del backend `01-ingesta-api` desplegado en producción (Render).
+ * Configurada en Cloudflare Pages mediante `NEXT_PUBLIC_API_BASE_URL`.
  */
 export const PUBLIC_API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL || ""
+  process.env.NEXT_PUBLIC_API_BASE_URL || "https://olimpo-ingesta-api.onrender.com"
 ).trim().replace(/\/+$/, "");
 
 function requireApiBaseUrl(): string {

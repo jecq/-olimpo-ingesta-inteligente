@@ -1,2 +1,2 @@
-# Cloudflare Pages: resuelve cualquier /card/<ingestion_id> dinámico hacia la plantilla estática
-/card/*  /card/_/index.html  200
+# Cloudflare Pages: sirve cualquier /card/<ingestion_id> dinámico sin bucle infinito
+/card/*  /card-view/index.html  200
