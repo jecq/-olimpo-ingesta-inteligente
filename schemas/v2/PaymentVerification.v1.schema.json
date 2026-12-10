@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://olimpoenterprise.space/schemas/PaymentVerification/1.0.0",
+  "title": "PaymentVerification",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "payment_id",
+    "idempotency_key",
+    "merchant_id",
+    "amount_pen",
+    "currency",
+    "method",
+    "status",
+    "created_at_utc"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "payment_id": { "type": "string", "format": "uuid" },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "merchant_id": { "type": "string", "minLength": 4 },
+    "amount_pen": { "type": "number", "exclusiveMinimum": 0 },
+    "currency": { "const": "PEN" },
+    "method": { "enum": ["CULQI", "YAPE", "PLIN"] },
+    "status": {
+      "enum": [
+        "PENDING_MANUAL_REVIEW",
+        "VERIFIED_MANUAL_HASH",
+        "VERIFIED_AUTOMATIC",
+        "FAILED",
+        "DUPLICATE_VOUCHER_BLOCKED"
+      ]
+    },
+    "culqi_event_id": { "type": ["string", "null"] },
+    "operation_hash": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" },
+    "voucher_object_key": { "type": ["string", "null"], "pattern": "^vouchers/.+" },
+    "approved_by_user_id": { "type": ["string", "null"] },
+    "approved_at_utc": { "type": ["string", "null"], "format": "date-time" },
+    "created_at_utc": { "type": "string", "format": "date-time" },
+    "audit_notes": { "type": ["string", "null"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "method": { "const": "CULQI" } } },
+      "then": { "required": ["culqi_event_id"] }
+    },
+    {
+      "if": { "properties": { "method": { "enum": ["YAPE", "PLIN"] } } },
+      "then": { "required": ["operation_hash", "voucher_object_key"] }
+    }
+  ]
+}

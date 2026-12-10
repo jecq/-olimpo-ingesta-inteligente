@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+AssetTypeLiteral = Literal[
+    "BUSINESS_CARD",
+    "BROCHURE_FLYER",
+    "CATALOG_FILE",
+    "FREE_PHOTO",
+]
+
+ChannelLiteral = Literal[
+    "FIELD_APP",
+    "WHATSAPP_VERIFIED",
+    "WEB_PORTAL",
+    "OPTI_INTERNAL",
+]
+
+
+class PresignIntakeRequest(BaseModel):
+    asset_type: AssetTypeLiteral
+    mime_type: str = Field(..., min_length=3, max_length=128)
+    size_bytes: int = Field(..., gt=0)
+    channel: ChannelLiteral = "FIELD_APP"
+    sender_whatsapp_e164: str | None = None
+    zone_id: str | None = Field(default=None, max_length=64)
+
+
+class PresignIntakeResponse(BaseModel):
+    job_id: str
+    upload_url: str
+    object_key: str
+    expires_in_seconds: int
+
+
+class CommitIntakeRequest(BaseModel):
+    job_id: str | None = Field(default=None, max_length=64)
+    object_key: str = Field(..., min_length=5, max_length=512)
+    asset_type: AssetTypeLiteral
+    zone_id: str | None = Field(default=None, max_length=64)
+
+
+class CommitIntakeResponse(BaseModel):
+    job_id: str
+    status: str
+    queue: str
+    idempotency_key: str
+
+
+class JobStatusResponse(BaseModel):
+    job_id: str
+    user_id: str
+    asset_type: str
+    status: str
+    r2_raw_key: str
+    zone_id: str | None = None
+    merchant_id: str | None = None
+    rejection_reason: str | None = None
+    result_payload: dict[str, Any] | None = None
+    created_at_utc: datetime
+    updated_at_utc: datetime
+
+
+class WhatsAppPrefilterRequest(BaseModel):
+    sender_whatsapp_e164: str = Field(..., min_length=4, max_length=32)
+
+
+class CulqiWebhookPayload(BaseModel):
+    culqi_event_id: str = Field(..., min_length=4, max_length=128)
+    event_type: Literal["charge.succeeded", "order.status.changed"] = "charge.succeeded"
+    idempotency_key: str = Field(..., min_length=8, max_length=128)
+    merchant_id: str = Field(..., min_length=4, max_length=64)
+    amount_pen: float = Field(..., gt=0)
+    currency: str = Field(default="PEN", min_length=3, max_length=8)
+
+
+class YapePlinSubmitRequest(BaseModel):
+    merchant_id: str = Field(..., min_length=4, max_length=64)
+    method: Literal["YAPE", "PLIN"]
+    amount_pen: float = Field(..., gt=0)
+    currency: str = Field(default="PEN", min_length=3, max_length=8)
+    operation_code: str = Field(..., min_length=3, max_length=64)
+    operation_minute_utc: str = Field(..., min_length=10, max_length=32)
+    receiver_identifier: str = Field(..., min_length=4, max_length=64)
+    voucher_object_key: str = Field(..., min_length=10, max_length=512)
+
+
+class VerifyManualPaymentRequest(BaseModel):
+    payment_id: str | None = Field(default=None, min_length=8, max_length=64)
+    audit_notes: str | None = Field(default=None, max_length=500)
+
+
+class PaymentVerificationResponse(BaseModel):
+    schema_version: Literal["1.0.0"] = "1.0.0"
+    payment_id: str
+    idempotency_key: str
+    merchant_id: str
+    amount_pen: float
+    currency: str
+    method: Literal["CULQI", "YAPE", "PLIN"]
+    status: Literal[
+        "PENDING_MANUAL_REVIEW",
+        "VERIFIED_MANUAL_HASH",
+        "VERIFIED_AUTOMATIC",
+        "FAILED",
+        "DUPLICATE_VOUCHER_BLOCKED",
+    ]
+    culqi_event_id: str | None = None
+    operation_hash: str | None = None
+    voucher_object_key: str | None = None
+    approved_by_user_id: str | None = None
+    approved_at_utc: str | None = None
+    created_at_utc: str
+    audit_notes: str | None = None

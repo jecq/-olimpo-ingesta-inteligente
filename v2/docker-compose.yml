@@ -1,0 +1,108 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    environment:
+      POSTGRES_DB: olimpo_v2
+      POSTGRES_USER: olimpo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-olimpo_dev_password}
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U olimpo -d olimpo_v2"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: v2/api/Dockerfile
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql+psycopg://olimpo:${POSTGRES_PASSWORD:-olimpo_dev_password}@postgres:5432/olimpo_v2
+      REDIS_URL: redis://redis:6379/0
+      GEMINI_MODEL: gemini-2.5-flash-lite
+      ALLOW_DEMO_FALLBACK: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8082:8000"
+    mem_limit: 512m
+
+  worker-realtime:
+    build:
+      context: ..
+      dockerfile: v2/worker/Dockerfile
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql+psycopg://olimpo:${POSTGRES_PASSWORD:-olimpo_dev_password}@postgres:5432/olimpo_v2
+      REDIS_URL: redis://redis:6379/0
+      GEMINI_MODEL: gemini-2.5-flash-lite
+      ALLOW_DEMO_FALLBACK: "false"
+    command:
+      [
+        "celery",
+        "-A",
+        "v2.celery_app:celery_app",
+        "worker",
+        "-Q",
+        "q_intake_realtime",
+        "-c",
+        "2",
+        "--max-tasks-per-child=50",
+        "-l",
+        "INFO",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: ${WORKER_MEM_LIMIT:-1536m}
+
+  worker-deferred:
+    build:
+      context: ..
+      dockerfile: v2/worker/Dockerfile
+    env_file:
+      - .env.example
+    environment:
+      DATABASE_URL: postgresql+psycopg://olimpo:${POSTGRES_PASSWORD:-olimpo_dev_password}@postgres:5432/olimpo_v2
+      REDIS_URL: redis://redis:6379/0
+      GEMINI_MODEL: gemini-2.5-flash-lite
+      ALLOW_DEMO_FALLBACK: "false"
+    command:
+      [
+        "celery",
+        "-A",
+        "v2.celery_app:celery_app",
+        "worker",
+        "-Q",
+        "q_labs_deferred,q_dead_letter",
+        "-c",
+        "1",
+        "--max-tasks-per-child=50",
+        "-l",
+        "INFO",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 512m

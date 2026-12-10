@@ -1,0 +1,19 @@
+# OLIMPO-INGESTA-V2 · Registro de Decisiones de Arquitectura (ADR)
+
+## ADR-001 · Aislamiento Total de v1.0 en Rama `v2-ecosystem`
+- **Decisión:** Mantener `01-ingesta-api/` y `02-tarjeta-viva-web/` congelados e intactos; toda evolución v2 se construye en `v2/`, `schemas/v2/`, `docs/v2/` y `.agent/`.
+- **Motivo:** Garantizar operación 24/7 sin riesgo para los despliegues activos en Render y Cloudflare Pages.
+
+## ADR-002 · Ingesta Asíncrona R2 + Celery (`202 Accepted` < 150 ms)
+- **Decisión:** El API Gateway solo autentica, valida metadatos, firma URL temporal (`<= 300 s`) hacia prefijo privado `raw/*` y encola trabajos en Redis (`q_intake_realtime`) tras `commit` con `Idempotency-Key`.
+- **Motivo:** Eliminar bloqueos HTTP y picos OOM en el gateway ante 500 vendedores concurrentes; aislar OpenCV/Gemini en workers con límite `1024–2048 MB` (`1536m` por defecto) y `worker_max_tasks_per_child=50`.
+
+## ADR-003 · Partición Estricta Público vs. Privado en Cloudflare R2
+- **Decisión:** Separar `raw/*`, `quarantine/*` y `vouchers/*` en bucket privado (sin acceso anónimo) de `cards/*`, `crops/*` y `public-assets/*` en bucket público CDN.
+- **Motivo:** Impedir exposición pública de fotos crudas o comprobantes bancarios Yape/Plin.
+
+## ADR-004 · Pagos Anti-Fraude Culqi HMAC + Yape/Plin Hash Único
+- **Decisión:** Solo el webhook firmado de Culqi emite `VERIFIED_AUTOMATIC`. Yape/Plin requiere `operation_hash = SHA256(provider|code|amount|minute_utc|receiver)` con índice `UNIQUE` + revisión manual (`COMERCIANTE_TITULAR` / `SUPER_ADMIN`).
+
+## ADR-005 · Deduplicación Multi-Clave y Cola Diferida Olimpo Labs
+- **Decisión:** Consolidar comercios por `whatsapp_e164`, `ruc`, `(normalized_name, zone_id)` y proximidad PostGIS `<= 50 m`. Rubros sin vertical asignada (`PENDING_LABS`) se encolan en `q_labs_deferred` con retardo de `3600–7200 s`.

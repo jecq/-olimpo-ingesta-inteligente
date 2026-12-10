@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://olimpoenterprise.space/schemas/OlimpoProvisionEnvelope/2.0.0",
+  "title": "OlimpoProvisionEnvelope",
+  "type": "object",
+  "required": [
+    "envelope_version",
+    "event_id",
+    "idempotency_key",
+    "issued_at_utc",
+    "source",
+    "triage",
+    "merchant",
+    "diagnostic",
+    "smart_card",
+    "collections_config",
+    "signature_algorithm"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "envelope_version": { "const": "2.0.0" },
+    "event_id": { "type": "string", "minLength": 8 },
+    "idempotency_key": { "type": "string", "minLength": 8 },
+    "issued_at_utc": { "type": "string", "format": "date-time" },
+    "source": {
+      "type": "object",
+      "required": ["system", "channel", "submitted_by_user_id", "asset_type"],
+      "additionalProperties": true,
+      "properties": {
+        "system": { "const": "olimpo-ingesta-v2" },
+        "channel": { "enum": ["FIELD_APP", "WHATSAPP_VERIFIED", "WEB_PORTAL", "OPTI_INTERNAL"] },
+        "submitted_by_user_id": { "type": "string" },
+        "seller_code": { "type": ["string", "null"] },
+        "asset_type": { "enum": ["BUSINESS_CARD", "BROCHURE_FLYER", "CATALOG_FILE", "FREE_PHOTO"] }
+      }
+    },
+    "triage": {
+      "type": "object",
+      "required": ["status", "domain_category", "target_vertical", "vertical_exists", "routing_mode", "confidence_score"],
+      "additionalProperties": true,
+      "properties": {
+        "status": { "const": "ADMITTED" },
+        "domain_category": { "enum": ["COMMERCE_PRODUCTS", "SERVICE_PROVIDER", "HYBRID_COMMERCE_SERVICE"] },
+        "target_vertical": {
+          "enum": [
+            "OptiAbarrotes",
+            "OptiClean",
+            "OptiHuevos",
+            "OptiZapatos",
+            "OptiGastro",
+            "OptiSalud",
+            "OptiBelleza",
+            "OptiModa",
+            "OptiTech",
+            "PENDING_LABS"
+          ]
+        },
+        "vertical_exists": { "type": "boolean" },
+        "routing_mode": { "enum": ["IMMEDIATE", "DEFERRED_LABS_1_2H"] },
+        "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "deduplication_status": { "enum": ["NEW_MERCHANT", "MERGED_EXISTING"] }
+      }
+    },
+    "merchant": {
+      "type": "object",
+      "required": ["business_name", "whatsapp_e164"],
+      "additionalProperties": true,
+      "properties": {
+        "business_name": { "type": "string" },
+        "whatsapp_e164": { "type": "string" },
+        "ruc": { "type": ["string", "null"] },
+        "location": { "type": ["object", "null"] },
+        "social_channels": { "type": ["object", "null"] }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["template_version", "automation_score", "maturity_level", "recommended_services"],
+      "additionalProperties": true,
+      "properties": {
+        "template_version": { "type": "string" },
+        "automation_score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "maturity_level": { "type": "string" },
+        "recommended_services": {
+          "type": "array",
+          "items": { "type": "object" }
+        }
+      }
+    },
+    "smart_card": {
+      "type": "object",
+      "required": ["card_id", "slug", "public_url"],
+      "additionalProperties": true,
+      "properties": {
+        "card_id": { "type": "string" },
+        "slug": { "type": "string" },
+        "public_url": { "type": "string", "format": "uri" }
+      }
+    },
+    "collections_config": {
+      "type": "object",
+      "required": ["yape_verification_enabled", "plin_verification_enabled", "preferred_gateway"],
+      "additionalProperties": true,
+      "properties": {
+        "yape_verification_enabled": { "type": "boolean" },
+        "plin_verification_enabled": { "type": "boolean" },
+        "preferred_gateway": { "enum": ["CULQI", "NONE"] }
+      }
+    },
+    "vertical_payload": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "signature_algorithm": { "const": "HMAC-SHA256" }
+  }
+}

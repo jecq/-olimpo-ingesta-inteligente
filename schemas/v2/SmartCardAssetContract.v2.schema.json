@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://olimpoenterprise.space/schemas/SmartCardAssetContract/2.0.0",
+  "title": "SmartCardAssetContract",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "card_id",
+    "slug",
+    "public_url",
+    "visibility",
+    "target_vertical",
+    "routing_status",
+    "media",
+    "merchant",
+    "items",
+    "diagnostic_summary"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "2.0.0" },
+    "card_id": { "type": "string", "minLength": 8 },
+    "slug": { "type": "string", "pattern": "^[a-z0-9-]{3,80}$" },
+    "public_url": { "type": "string", "format": "uri" },
+    "visibility": { "enum": ["PUBLIC_PUBLISHED", "UNLISTED", "PRIVATE_DRAFT"] },
+    "target_vertical": {
+      "enum": [
+        "OptiAbarrotes",
+        "OptiClean",
+        "OptiHuevos",
+        "OptiZapatos",
+        "OptiGastro",
+        "OptiSalud",
+        "OptiBelleza",
+        "OptiModa",
+        "OptiTech",
+        "PENDING_LABS"
+      ]
+    },
+    "routing_status": {
+      "enum": ["IMMEDIATE_PROVISIONED", "DEFERRED_LABS_QUEUE", "CARD_ONLY"]
+    },
+    "media": {
+      "type": "object",
+      "required": ["card_image_url", "asset_format"],
+      "additionalProperties": true,
+      "properties": {
+        "card_image_url": { "type": "string", "format": "uri" },
+        "card_width": { "type": "integer", "minimum": 1 },
+        "card_height": { "type": "integer", "minimum": 1 },
+        "asset_format": {
+          "enum": [
+            "BUSINESS_CARD_HORIZONTAL",
+            "BUSINESS_CARD_VERTICAL",
+            "BUSINESS_CARD_SQUARE",
+            "BROCHURE_FLYER",
+            "CATALOG_FILE",
+            "FREE_PHOTO"
+          ]
+        },
+        "raw_source_ref": { "type": "string" }
+      }
+    },
+    "merchant": {
+      "type": "object",
+      "required": ["name", "whatsapp_e164"],
+      "additionalProperties": true,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "category": { "type": "string" },
+        "whatsapp_e164": { "type": "string", "pattern": "^\\+[1-9]\\d{6,14}$" },
+        "ruc": { "type": ["string", "null"] },
+        "zone_id": { "type": ["string", "null"] },
+        "location_label": { "type": ["string", "null"] },
+        "geo": {
+          "type": ["object", "null"],
+          "properties": {
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["sku", "title", "kind"],
+        "additionalProperties": true,
+        "properties": {
+          "sku": { "type": "string" },
+          "title": { "type": "string" },
+          "kind": { "enum": ["PRODUCT", "SERVICE"] },
+          "price_pen": { "type": ["number", "null"], "minimum": 0 },
+          "image_url": { "type": ["string", "null"], "format": "uri" },
+          "is_real_product_crop": { "type": "boolean" }
+        }
+      }
+    },
+    "diagnostic_summary": {
+      "type": "object",
+      "required": ["automation_score", "maturity_level", "missing_channels"],
+      "additionalProperties": true,
+      "properties": {
+        "automation_score": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "maturity_level": {
+          "enum": [
+            "NIVEL_0_ANALOGICO_PURO",
+            "NIVEL_1_PRESENCIA_INFORMAL",
+            "NIVEL_2_COMERCIO_SEMIDIGITAL",
+            "NIVEL_3_DIGITAL_AVANZADO"
+          ]
+        },
+        "missing_channels": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "website",
+              "ecommerce",
+              "facebook",
+              "instagram",
+              "tiktok",
+              "whatsapp_business",
+              "catalog",
+              "google_maps",
+              "digital_payments"
+            ]
+          }
+        }
+      }
+    },
+    "vertical_metadata": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

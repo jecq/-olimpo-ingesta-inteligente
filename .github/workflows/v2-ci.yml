@@ -1,0 +1,45 @@
+name: OLIMPO-INGESTA-V2 QA Gate
+
+on:
+  push:
+    branches: ["v2-ecosystem"]
+  pull_request:
+    branches: ["main", "v2-ecosystem"]
+
+jobs:
+  qa-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: v2/requirements-dev.txt
+
+      - name: Install v2 dependencies
+        run: pip install -r v2/requirements-dev.txt
+
+      - name: Ruff lint
+        run: ruff check v2/
+
+      - name: Alembic upgrade / downgrade / upgrade
+        working-directory: v2
+        env:
+          DATABASE_URL: sqlite:///./ci_alembic_gate.db
+        run: |
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
+          rm -f ci_alembic_gate.db
+
+      - name: Pytest QA Gate Suite
+        run: |
+          pytest v2/tests/security -v
+          pytest v2/tests/e2e_intake -v
+          pytest v2/tests/antifraud -v
+          pytest v2/tests/concurrency -v
+
+      - name: Validate docker-compose
+        run: docker compose -f v2/docker-compose.yml config -q
