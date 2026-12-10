@@ -1,2 +1,3 @@
-# Cloudflare Pages: sirve cualquier /card/<ingestion_id> dinámico sin bucle infinito
-/card/*  /card-view/index.html  200
+# Cloudflare Pages: redirige /card/<ingestion_id> a la vista estática /card-view/?id=<id> sin sufijo .html
+/card/:id  /card-view/?id=:id  302
+

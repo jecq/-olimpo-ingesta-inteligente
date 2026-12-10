@@ -101,9 +101,9 @@ export default function UploadPage() {
         const result = await ingestCard(formData);
         setActiveStep(PIPELINE_STEPS.length);
         if (typeof window !== "undefined") {
-          window.location.assign(`/card/${result.ingestion_id}`);
+          window.location.assign(`/card-view/?id=${encodeURIComponent(result.ingestion_id)}`);
         } else {
-          router.push(`/card/${result.ingestion_id}`);
+          router.push(`/card-view/?id=${encodeURIComponent(result.ingestion_id)}`);
         }
       } catch (err) {
         setError(

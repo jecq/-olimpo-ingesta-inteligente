@@ -136,7 +136,7 @@ export default function HomePage() {
             {cards.map((card) => (
               <Link
                 key={card.ingestion_id}
-                href={`/card/${card.ingestion_id}`}
+                href={`/card-view/?id=${encodeURIComponent(card.ingestion_id)}`}
                 className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:border-indigo-300 hover:shadow-md"
               >
                 <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900">
