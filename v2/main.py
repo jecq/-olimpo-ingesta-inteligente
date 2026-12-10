@@ -7,8 +7,33 @@ from v2.api.routes import cards_router, cms_router, intake_router, payments_rout
 from v2.config import SettingsV2, get_settings
 
 
+def validate_cors_origins(cfg: SettingsV2) -> list[str]:
+    """Valida orígenes CORS y prohíbe comodines o HTTP inseguro en producción."""
+    origins = cfg.cors_origin_list
+    env = (cfg.app_env or "").strip().lower()
+    if env == "production":
+        if not origins:
+            raise ValueError(
+                "ALLOWED_ORIGINS no puede estar vacío cuando APP_ENV=production."
+            )
+        for origin in origins:
+            if "*" in origin:
+                raise ValueError(
+                    "ALLOWED_ORIGINS='*' está prohibido en APP_ENV=production; "
+                    "declara orígenes HTTPS explícitos."
+                )
+            if not origin.startswith("https://"):
+                raise ValueError(
+                    "En APP_ENV=production todos los orígenes de ALLOWED_ORIGINS "
+                    f"deben usar HTTPS: {origin}"
+                )
+        return origins
+    return origins or ["http://localhost:3000"]
+
+
 def create_app(settings: SettingsV2 | None = None) -> FastAPI:
     cfg = settings or get_settings()
+    cors_origins = validate_cors_origins(cfg)
     app = FastAPI(
         title=cfg.app_name,
         version=cfg.app_version,
@@ -17,7 +42,7 @@ def create_app(settings: SettingsV2 | None = None) -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=cfg.cors_origin_list,
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

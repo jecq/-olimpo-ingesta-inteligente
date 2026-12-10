@@ -1,9 +1,50 @@
 from __future__ import annotations
 
+import ssl
+from typing import Any
+
 from celery import Celery
 from kombu import Exchange, Queue
 
 from v2.config import get_settings
+
+_CERT_REQS_MAP: dict[str, int] = {
+    "CERT_REQUIRED": ssl.CERT_REQUIRED,
+    "CERT_OPTIONAL": ssl.CERT_OPTIONAL,
+    "CERT_NONE": ssl.CERT_NONE,
+}
+
+
+def build_redis_ssl_options(
+    redis_url: str,
+    cert_reqs_name: str = "CERT_REQUIRED",
+) -> dict[str, Any] | None:
+    """Construye opciones TLS para Celery cuando el broker/backend usa rediss://."""
+    if not (redis_url or "").strip().lower().startswith("rediss://"):
+        return None
+    normalized = (cert_reqs_name or "CERT_REQUIRED").strip().upper()
+    if normalized not in _CERT_REQS_MAP:
+        raise ValueError(
+            f"REDIS_TLS_CERT_REQS inválido: {cert_reqs_name}. "
+            f"Usa uno de: {', '.join(_CERT_REQS_MAP)}"
+        )
+    return {"ssl_cert_reqs": _CERT_REQS_MAP[normalized]}
+
+
+def configure_redis_tls(
+    app: Celery,
+    redis_url: str,
+    cert_reqs_name: str = "CERT_REQUIRED",
+) -> dict[str, Any] | None:
+    """Aplica configuración TLS de broker/backend si redis_url usa rediss://."""
+    ssl_opts = build_redis_ssl_options(redis_url, cert_reqs_name)
+    if ssl_opts is not None:
+        app.conf.update(
+            broker_use_ssl=ssl_opts,
+            redis_backend_use_ssl=ssl_opts,
+        )
+    return ssl_opts
+
 
 settings = get_settings()
 
@@ -38,3 +79,5 @@ celery_app.conf.update(
         "v2.workers.tasks.record_dead_letter": {"queue": "q_dead_letter"},
     },
 )
+
+configure_redis_tls(celery_app, settings.redis_url, settings.redis_tls_cert_reqs)

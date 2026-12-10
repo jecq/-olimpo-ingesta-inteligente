@@ -42,6 +42,7 @@ jobs:
           pytest v2/tests/concurrency -v
           pytest v2/tests/phase2 -v
           pytest v2/tests/phase3 -v
+          pytest v2/tests/phase4_deploy -v
 
       - name: Validate docker-compose
         run: docker compose -f v2/docker-compose.yml config -q

@@ -1,0 +1,19 @@
+[
+  {
+    "AllowedOrigins": [
+      "https://tarjeta.olimpoenterprise.space"
+    ],
+    "AllowedMethods": [
+      "PUT",
+      "GET",
+      "HEAD"
+    ],
+    "AllowedHeaders": [
+      "*"
+    ],
+    "ExposeHeaders": [
+      "ETag"
+    ],
+    "MaxAgeSeconds": 3600
+  }
+]

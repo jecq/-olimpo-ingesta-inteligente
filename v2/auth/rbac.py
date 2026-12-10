@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from v2.auth.google_jwt import GoogleJWKSVerifier
@@ -63,6 +63,18 @@ async def get_current_user(
         )
 
     user = db.scalar(select(UserAuth).where(UserAuth.google_sub == google_sub))
+    if user is None:
+        verified_email = str(claims.get("email", "")).strip().lower()
+        if verified_email and claims.get("email_verified") is True:
+            candidate = db.scalar(
+                select(UserAuth).where(func.lower(UserAuth.email) == verified_email)
+            )
+            if candidate is not None and candidate.google_sub.startswith("pending-google-sub:"):
+                candidate.google_sub = google_sub
+                db.add(candidate)
+                db.commit()
+                db.refresh(candidate)
+                user = candidate
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

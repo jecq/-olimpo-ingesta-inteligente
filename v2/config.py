@@ -46,6 +46,7 @@ class SettingsV2(BaseSettings):
 
     # Redis & Celery
     redis_url: str = "redis://redis:6379/0"
+    redis_tls_cert_reqs: str = "CERT_REQUIRED"
     deferred_labs_min_seconds: int = 3600
     deferred_labs_max_seconds: int = 7200
 
@@ -55,12 +56,15 @@ class SettingsV2(BaseSettings):
 
     # URL base pública de Tarjeta Viva v2 & CORS
     smart_card_public_base_url: str = "https://tarjeta.olimpoenterprise.space"
-    allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    allowed_origins: str = "https://tarjeta.olimpoenterprise.space"
 
     @property
     def cors_origin_list(self) -> list[str]:
-        origins = [o.strip().rstrip("/") for o in (self.allowed_origins or "").split(",") if o.strip()]
-        return origins or ["*"]
+        return [
+            o.strip().rstrip("/")
+            for o in (self.allowed_origins or "").split(",")
+            if o.strip()
+        ]
 
     @property
     def normalized_database_url(self) -> str:

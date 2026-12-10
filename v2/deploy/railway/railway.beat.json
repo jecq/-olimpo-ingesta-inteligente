@@ -1,0 +1,12 @@
+{
+  "$schema": "https://railway.com/railway.schema.json",
+  "build": {
+    "builder": "DOCKERFILE",
+    "dockerfilePath": "v2/worker/Dockerfile"
+  },
+  "deploy": {
+    "startCommand": "sh -c 'WORKER_MODE=beat /app/v2/deploy/scripts/start_worker.sh'",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 5
+  }
+}

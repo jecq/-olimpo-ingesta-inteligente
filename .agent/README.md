@@ -22,3 +22,8 @@ Este directorio define **quién** puede modificar **qué** carpetas y **bajo qu�
 - **Agentes activos:** `01`, `02`, `03`, `04`, `05`, `07`, `09`
 - **Skills obligatorios:** Los 11 archivos en `.agent/skills/` (incluye `web-cms-static-export.md` y `omnichannel-whatsapp-guard.md`)
 - **Schemas y Plantillas vigentes:** `SmartCardAssetContract.v2.schema.json`, `OlimpoProvisionEnvelope.v2.schema.json`, `PaymentVerification.v1.schema.json` y `master_audit_template.json`
+
+## Activación de Fase 4A (Empaquetado Productivo 24/7)
+- **Agentes activos:** `01`, `02`, `03`, `04`, `05`, `07`, `09`
+- **Skills obligatorios:** Los 12 archivos en `.agent/skills/` (incorpora `cloud-deploy-24x7.md`)
+- **Manifiestos y Scripts de Operación:** `v2/deploy/**` (Railway API/Worker/Beat, R2 CORS, Supabase PostGIS, Runbook) y `v2/scripts/{bootstrap_admin.py,smoke_prod.py}`

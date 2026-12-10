@@ -42,4 +42,8 @@
 - **Decisión:** Obligar al flujo n8n a validar `linked_whatsapp` antes de descargar medios (`wa-{wamid}` como `Idempotency-Key`) y ofrecer un router FastAPI reutilizable en `v2/integrations/opti_adapter/` con `hmac.compare_digest` y validación de contrato `2.0.0`.
 - **Motivo:** Evitar consumo de IA desde emisores anónimos y acelerar el onboarding de verticales existentes.
 
+## ADR-012 · Fail-Fast CORS en Producción, TLS Redis en Celery y Alta Idempotente de `SUPER_ADMIN`
+- **Decisión:** Prohibir `ALLOWED_ORIGINS=*` (o HTTP no cifrado) cuando `APP_ENV=production` fallando al arranque, configurar SSL automático en Celery para URLs `rediss://`, y pre-registrar administradores vía `bootstrap_admin.py` con marcador `pending-google-sub:<email>` que se vincula al `sub` real en el primer login OAuth con `email_verified == true`.
+- **Motivo:** Prevenir configuraciones inseguras en Railway, compatibilizar colas con Redis administrado con TLS y permitir bootstrap operativo antes de capturar el `sub` de Google del administrador.
+
 
