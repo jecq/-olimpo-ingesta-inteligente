@@ -138,3 +138,61 @@ class PaymentVerificationResponse(BaseModel):
     approved_at_utc: str | None = None
     created_at_utc: str
     audit_notes: str | None = None
+
+
+class PresignVoucherRequest(BaseModel):
+    merchant_id: str = Field(..., min_length=4, max_length=64)
+    mime_type: str = Field(..., min_length=3, max_length=128)
+    size_bytes: int = Field(..., gt=0)
+
+
+class PresignVoucherResponse(BaseModel):
+    upload_url: str
+    object_key: str
+    expires_in_seconds: int
+
+
+class CmsCardItemUpdate(BaseModel):
+    sku: str = Field(..., min_length=1, max_length=64)
+    title: str = Field(..., min_length=1, max_length=180)
+    kind: Literal["PRODUCT", "SERVICE"] = "PRODUCT"
+    price_pen: float | None = Field(default=None, ge=0)
+    available: bool = True
+
+
+class CmsCardPatchRequest(BaseModel):
+    business_name: str | None = Field(default=None, min_length=1, max_length=255)
+    visibility: Literal["PUBLIC_PUBLISHED", "UNLISTED", "PRIVATE_DRAFT"] | None = None
+    items: list[CmsCardItemUpdate] | None = None
+
+
+class CmsCardSummary(BaseModel):
+    card_id: str
+    slug: str
+    merchant_id: str
+    business_name: str
+    target_vertical: str
+    routing_status: str
+    visibility: str
+    public_url: str
+    items_count: int
+    updated_at_utc: datetime
+
+
+class CmsDiagnosticResponse(BaseModel):
+    job_id: str
+    merchant_id: str
+    template_version: str
+    automation_score: int
+    maturity_level: str
+    checklist: dict[str, bool]
+    missing_channels: list[str]
+    recommended_services: list[dict[str, Any]]
+    partial_pen: float
+    integral_pen: float
+    created_at_utc: datetime
+
+
+class CmsPaymentItem(PaymentVerificationResponse):
+    voucher_presigned_url: str | None = None
+    voucher_url_expires_in_seconds: int | None = None

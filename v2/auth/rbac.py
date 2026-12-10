@@ -13,7 +13,7 @@ from v2.auth.roles import Role, UserStatus
 from v2.config import get_settings
 from v2.db.session import get_db
 from v2.models.deduplication import normalize_e164
-from v2.models.entities import IngestionJob, UserAuth
+from v2.models.entities import IngestionJob, MerchantMaster, UserAuth
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 _default_verifier: GoogleJWKSVerifier | None = None
@@ -111,6 +111,37 @@ def assert_job_access(current_user: UserAuth, job: IngestionJob) -> None:
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="No tienes permiso para acceder a este job de ingesta.",
+    )
+
+
+def assert_merchant_access(
+    current_user: UserAuth,
+    merchant: MerchantMaster,
+    *,
+    require_owner_for_write: bool = False,
+) -> None:
+    """Propiedad estricta de comercio para CMS y vouchers privados."""
+    if current_user.role == Role.SUPER_ADMIN.value:
+        return
+
+    if current_user.role == Role.COMERCIANTE_TITULAR.value and (
+        merchant.owner_user_id == current_user.id
+        or (current_user.merchant_id and current_user.merchant_id == merchant.id)
+    ):
+        return
+
+    if (
+        not require_owner_for_write
+        and current_user.role == Role.SUPERVISOR_ZONA.value
+        and current_user.zone_id
+        and merchant.zone_id
+        and current_user.zone_id == merchant.zone_id
+    ):
+        return
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="No tienes permiso para gestionar o consultar este comercio.",
     )
 
 

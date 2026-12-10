@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from v2.api.routes import cards_router, intake_router, payments_router
+from v2.api.routes import cards_router, cms_router, intake_router, payments_router
 from v2.config import SettingsV2, get_settings
 
 
@@ -12,6 +13,14 @@ def create_app(settings: SettingsV2 | None = None) -> FastAPI:
         title=cfg.app_name,
         version=cfg.app_version,
         description="API Gateway asíncrono Zero-Trust de OLIMPO-INGESTA-V2.",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     @app.get("/health", tags=["Health"])
@@ -27,6 +36,7 @@ def create_app(settings: SettingsV2 | None = None) -> FastAPI:
     app.include_router(intake_router)
     app.include_router(payments_router)
     app.include_router(cards_router)
+    app.include_router(cms_router)
     return app
 
 

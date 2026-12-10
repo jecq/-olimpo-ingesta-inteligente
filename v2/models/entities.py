@@ -79,6 +79,9 @@ class MerchantMaster(Base):
     lng: Mapped[float | None] = mapped_column(Float, nullable=True)
     target_vertical: Mapped[str] = mapped_column(String(64), nullable=False, default="PENDING_LABS")
     automation_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    owner_user_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("users_auth.id"), nullable=True, index=True
+    )
     created_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now
     )

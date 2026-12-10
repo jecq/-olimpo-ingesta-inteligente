@@ -1,0 +1,3 @@
+# Cloudflare Pages static SPA fallbacks for OLIMPO-INGESTA-V2
+/c/* /c/_/index.html 200
+/cms/* /cms/index.html 200

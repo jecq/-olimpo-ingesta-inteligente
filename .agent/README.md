@@ -15,5 +15,10 @@ Este directorio define **quién** puede modificar **qué** carpetas y **bajo qu�
 
 ## Activación de Fase 2 (Cerebro Clínico y Bus de Provisión)
 - **Agentes activos:** `01`, `02`, `03`, `04`, `09`
-- **Skills obligatorios:** Los 9 archivos en `.agent/skills/` (incluye `adaptive-vision-pipeline.md` y `digital-maturity-auditor.md`)
+- **Skills obligatorios:** Los 9 archivos base en `.agent/skills/`
 - **Schemas y Plantillas vigentes:** Los 3 JSON Schemas en `schemas/v2/` + `schemas/v2/master_audit_template.json` (`MASTER-AUDIT-2026-Q4`)
+
+## Activación de Fase 3 (Portal Web v2, Merchant CMS y Omnicanalidad)
+- **Agentes activos:** `01`, `02`, `03`, `04`, `05`, `07`, `09`
+- **Skills obligatorios:** Los 11 archivos en `.agent/skills/` (incluye `web-cms-static-export.md` y `omnichannel-whatsapp-guard.md`)
+- **Schemas y Plantillas vigentes:** `SmartCardAssetContract.v2.schema.json`, `OlimpoProvisionEnvelope.v2.schema.json`, `PaymentVerification.v1.schema.json` y `master_audit_template.json`

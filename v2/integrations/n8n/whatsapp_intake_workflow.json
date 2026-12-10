@@ -1,0 +1,265 @@
+{
+  "name": "Olimpo Ingesta v2 - WhatsApp Zero-Trust Intake",
+  "nodes": [
+    {
+      "id": "node-webhook-trigger",
+      "name": "WhatsApp Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 300],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "olimpo-v2-whatsapp-intake",
+        "responseMode": "onReceived"
+      }
+    },
+    {
+      "id": "node-normalize-sender",
+      "name": "Normalize Sender E.164 & WAMID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [400, 300],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst msg = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0] || body?.message || body;\nconst rawFrom = String(msg?.from || body?.from || '').replace(/\\D+/g, '');\nconst phoneE164 = rawFrom ? `+${rawFrom}` : '';\nconst wamid = String(msg?.id || body?.wamid || $execution.id);\nconst mediaId = msg?.image?.id || msg?.document?.id || body?.media_id || '';\nconst mimeType = msg?.image?.mime_type || msg?.document?.mime_type || 'image/jpeg';\nreturn [{ json: { sender_whatsapp_e164: phoneE164, wamid, idempotency_key: `wa-${wamid}`, media_id: mediaId, mime_type: mimeType } }];"
+      }
+    },
+    {
+      "id": "node-prefilter-zerotrust",
+      "name": "Zero-Trust Pre-Filter (Before Media Download)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.OLIMPO_API_BASE_URL}}/api/v2/intake/whatsapp/prefilter",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sender_whatsapp_e164: $json.sender_whatsapp_e164 }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "olimpo-api-bearer-cred",
+          "name": "Olimpo API Bearer Auth"
+        }
+      }
+    },
+    {
+      "id": "node-if-authorized",
+      "name": "Is Sender Linked & Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [880, 300],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.status}}",
+              "operation": "equals",
+              "value2": "ALLOWED"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-reply-unregistered",
+      "name": "Reply Google Registration Required (403)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 480],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v20.0/{{$env.WHATSAPP_PHONE_NUMBER_ID}}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalize Sender E.164 & WAMID').item.json.sender_whatsapp_e164, type: 'text', text: { body: $json.detail?.message || 'Tu número aún no está vinculado a eOlimpo. Inicia sesión con Google para activarlo.' } }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "whatsapp-cloud-bearer-cred",
+          "name": "WhatsApp Cloud Bearer Auth"
+        }
+      }
+    },
+    {
+      "id": "node-download-media",
+      "name": "Download WhatsApp Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1140, 180],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v20.0/{{$('Normalize Sender E.164 & WAMID').item.json.media_id}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "whatsapp-cloud-bearer-cred",
+          "name": "WhatsApp Cloud Bearer Auth"
+        }
+      }
+    },
+    {
+      "id": "node-presign-r2",
+      "name": "Request R2 Presign URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1380, 180],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.OLIMPO_API_BASE_URL}}/api/v2/intake/presign",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ asset_type: 'BUSINESS_CARD', mime_type: $('Normalize Sender E.164 & WAMID').item.json.mime_type, size_bytes: $binary.data?.fileSize || 102400, channel: 'WHATSAPP_VERIFIED', sender_whatsapp_e164: $('Normalize Sender E.164 & WAMID').item.json.sender_whatsapp_e164 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "olimpo-api-bearer-cred",
+          "name": "Olimpo API Bearer Auth"
+        }
+      }
+    },
+    {
+      "id": "node-upload-r2",
+      "name": "Upload Binary Direct to R2 Private",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1620, 180],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{$json.upload_url}}",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data"
+      }
+    },
+    {
+      "id": "node-commit-job",
+      "name": "Commit Intake Job (Idempotent 202)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1860, 180],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.OLIMPO_API_BASE_URL}}/api/v2/intake/commit",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{$('Normalize Sender E.164 & WAMID').item.json.idempotency_key}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ job_id: $('Request R2 Presign URL').item.json.job_id, object_key: $('Request R2 Presign URL').item.json.object_key, asset_type: 'BUSINESS_CARD' }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "olimpo-api-bearer-cred",
+          "name": "Olimpo API Bearer Auth"
+        }
+      }
+    },
+    {
+      "id": "node-poll-status",
+      "name": "Poll Job Result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2100, 180],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$env.OLIMPO_API_BASE_URL}}/api/v2/intake/jobs/{{$json.job_id}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "olimpo-api-bearer-cred",
+          "name": "Olimpo API Bearer Auth"
+        }
+      }
+    },
+    {
+      "id": "node-reply-result",
+      "name": "Send Smart Card Link or Rejection",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2340, 180],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v20.0/{{$env.WHATSAPP_PHONE_NUMBER_ID}}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $('Normalize Sender E.164 & WAMID').item.json.sender_whatsapp_e164, type: 'text', text: { body: $json.result_payload?.smart_card_contract?.public_url ? `Tu Tarjeta Inteligente está lista: ${$json.result_payload.smart_card_contract.public_url}` : `Estado (${$json.status}): ${$json.rejection_reason || 'Procesando en segundo plano.'}` } }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "whatsapp-cloud-bearer-cred",
+          "name": "WhatsApp Cloud Bearer Auth"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Webhook Trigger": {
+      "main": [[{ "node": "Normalize Sender E.164 & WAMID", "type": "main", "index": 0 }]]
+    },
+    "Normalize Sender E.164 & WAMID": {
+      "main": [[{ "node": "Zero-Trust Pre-Filter (Before Media Download)", "type": "main", "index": 0 }]]
+    },
+    "Zero-Trust Pre-Filter (Before Media Download)": {
+      "main": [[{ "node": "Is Sender Linked & Active?", "type": "main", "index": 0 }]]
+    },
+    "Is Sender Linked & Active?": {
+      "main": [
+        [{ "node": "Download WhatsApp Media", "type": "main", "index": 0 }],
+        [{ "node": "Reply Google Registration Required (403)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Download WhatsApp Media": {
+      "main": [[{ "node": "Request R2 Presign URL", "type": "main", "index": 0 }]]
+    },
+    "Request R2 Presign URL": {
+      "main": [[{ "node": "Upload Binary Direct to R2 Private", "type": "main", "index": 0 }]]
+    },
+    "Upload Binary Direct to R2 Private": {
+      "main": [[{ "node": "Commit Intake Job (Idempotent 202)", "type": "main", "index": 0 }]]
+    },
+    "Commit Intake Job (Idempotent 202)": {
+      "main": [[{ "node": "Poll Job Result", "type": "main", "index": 0 }]]
+    },
+    "Poll Job Result": {
+      "main": [[{ "node": "Send Smart Card Link or Rejection", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

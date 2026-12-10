@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import logging
 import re
+import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated
@@ -13,9 +14,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from v2.api.deps import get_r2_service
 from v2.api.schemas import (
     CulqiWebhookPayload,
     PaymentVerificationResponse,
+    PresignVoucherRequest,
+    PresignVoucherResponse,
     VerifyManualPaymentRequest,
     YapePlinSubmitRequest,
 )
@@ -23,7 +27,16 @@ from v2.auth.rbac import require_role
 from v2.auth.roles import Role
 from v2.config import get_settings
 from v2.db.session import get_db
-from v2.models.entities import PaymentVerification, UserAuth, utc_now
+from v2.models.entities import MerchantMaster, PaymentVerification, UserAuth, utc_now
+from v2.services.r2.client import R2ServiceProtocol
+
+VOUCHER_MIME_TO_EXT = {
+    "image/jpeg": "jpg",
+    "image/jpg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+}
+MAX_VOUCHER_BYTES = 15 * 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +81,7 @@ def compute_operation_hash(
 ) -> str:
     """Hash SHA-256 anti-reutilización para vouchers Yape/Plin."""
     norm_provider = provider.strip().upper()
-    norm_code = re.sub(r"\s+", "", operation_code.strip().upper())
+    norm_code = re.sub(r"[^A-Z0-9]+", "", operation_code.strip().upper())
     exact_amount = f"{Decimal(str(amount_pen)):.2f}"
     norm_minute = operation_minute_utc.strip()[:16]
     norm_receiver = re.sub(r"\s+", "", receiver_identifier.strip().upper())
@@ -164,6 +177,60 @@ async def culqi_webhook_receiver(
         raise
 
     return _serialize_payment(record)
+
+
+@router.post(
+    "/yape-plin/presign-voucher",
+    response_model=PresignVoucherResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def presign_yape_plin_voucher(
+    payload: PresignVoucherRequest,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[
+        UserAuth,
+        Depends(
+            require_role(
+                Role.VENDEDOR_CAMPO,
+                Role.SUPERVISOR_ZONA,
+                Role.COMERCIANTE_TITULAR,
+                Role.SUPER_ADMIN,
+            )
+        ),
+    ],
+    r2: Annotated[R2ServiceProtocol, Depends(get_r2_service)],
+) -> PresignVoucherResponse:
+    if current_user.role == Role.COMERCIANTE_TITULAR.value:
+        merchant = db.get(MerchantMaster, payload.merchant_id)
+        owns_by_user = merchant is not None and merchant.owner_user_id == current_user.id
+        owns_by_claim = current_user.merchant_id == payload.merchant_id
+        if not (owns_by_user or owns_by_claim):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No puedes emitir URLs de voucher para otro comercio.",
+            )
+
+    mime = payload.mime_type.strip().lower()
+    if mime not in VOUCHER_MIME_TO_EXT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"MIME no permitido para comprobantes: {mime}.",
+        )
+    if payload.size_bytes > MAX_VOUCHER_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail="El comprobante excede el límite de 15 MB.",
+        )
+
+    ttl = min(300, max(1, get_settings().r2_presign_ttl_seconds))
+    ext = VOUCHER_MIME_TO_EXT[mime]
+    object_key = f"vouchers/{payload.merchant_id}/{uuid.uuid4()}.{ext}"
+    upload_url = r2.generate_presigned_put(object_key, mime, ttl_seconds=ttl)
+    return PresignVoucherResponse(
+        upload_url=upload_url,
+        object_key=object_key,
+        expires_in_seconds=ttl,
+    )
 
 
 @router.post(

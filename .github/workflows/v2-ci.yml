@@ -41,6 +41,30 @@ jobs:
           pytest v2/tests/antifraud -v
           pytest v2/tests/concurrency -v
           pytest v2/tests/phase2 -v
+          pytest v2/tests/phase3 -v
 
       - name: Validate docker-compose
         run: docker compose -f v2/docker-compose.yml config -q
+
+  web-v2-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: v2/web/package-lock.json
+
+      - name: Typecheck & Static Export v2/web
+        working-directory: v2/web
+        env:
+          NEXT_PUBLIC_API_BASE_URL: https://api.olimpoenterprise.space
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm run build
+          test -f out/_redirects
+          test -f out/c/_/index.html
+          test -f out/cms/index.html

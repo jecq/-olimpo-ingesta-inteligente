@@ -30,3 +30,16 @@
 - **Decisión:** Exigir `confidence_score >= 0.80` y vertical activo en `vertical_registry` para provisión inmediata (`IMMEDIATE`); cualquier rubro nuevo o con menor confianza enruta hacia `PENDING_LABS` en `q_labs_deferred` (`3600–7200 s`) publicando de igual forma la Tarjeta Inteligente.
 - **Motivo:** Proteger la calidad de datos en los SaaS productivos `Opti[NN]` mientras el comerciante obtiene su activo web de inmediato.
 
+## ADR-009 · Propiedad de Comerciante y Vouchers Privados bajo URL Firmada Temporal
+- **Decisión:** Vincular `merchants_master.owner_user_id` con `users_auth.id` y exponer comprobantes Yape/Plin en el CMS únicamente vía `presigned PUT/GET` (`<= 300 s`) sobre el prefijo privado `vouchers/*`.
+- **Motivo:** Garantizar aislamiento estricto entre comercios titulares y evitar exposición pública de comprobantes bancarios.
+
+## ADR-010 · Exportación Estática en `v2/web` sin Secretos ni Proxy de Binarios
+- **Decisión:** Configurar `v2/web` con `output: "export"`, `trailingSlash: true` y `_redirects` (`/c/* -> /c/_/index.html 200`), subiendo medios directo a R2 vía `XMLHttpRequest` con progreso y usando `object-contain` para preservar la nitidez nativa de los SKUs.
+- **Motivo:** Mantener hosting gratuito global en Cloudflare Pages con 0 carga binaria en el API Gateway.
+
+## ADR-011 · Pre-Filtro WhatsApp en n8n y Adaptador Receptor HMAC para `Opti[NN]`
+- **Decisión:** Obligar al flujo n8n a validar `linked_whatsapp` antes de descargar medios (`wa-{wamid}` como `Idempotency-Key`) y ofrecer un router FastAPI reutilizable en `v2/integrations/opti_adapter/` con `hmac.compare_digest` y validación de contrato `2.0.0`.
+- **Motivo:** Evitar consumo de IA desde emisores anónimos y acelerar el onboarding de verticales existentes.
+
+
