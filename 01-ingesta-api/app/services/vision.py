@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import io
 import logging
 import threading
@@ -22,9 +23,12 @@ DEFAULT_SUPERRES_MODEL_URL = (
     "https://github.com/Saafke/FSRCNN_Tensorflow/raw/master/models/FSRCNN_x2.pb"
 )
 CARD_JPEG_QUALITY = 94
+MAX_DECODED_SIDE = 2400
+SUPERRES_TILE_SIZE = 256
+SUPERRES_TILE_PAD = 16
 
 _SUPERRES_LOCK = threading.Lock()
-_SUPERRES_CACHE: dict[str, Optional[Any]] = {}
+_SUPERRES_MODEL_PATHS: dict[str, Optional[Path]] = {}
 
 
 @dataclass
@@ -58,7 +62,7 @@ def decode_with_exif_normalization(image_bytes: bytes) -> Tuple[np.ndarray, bool
             rgb = normalized.convert("RGB")
             rgb_arr = np.asarray(rgb, dtype=np.uint8)
             bgr = cv2.cvtColor(rgb_arr, cv2.COLOR_RGB2BGR)
-            return bgr, exif_applied
+            return _cap_decoded_resolution(bgr), exif_applied
     except Exception:
         # Respaldo OpenCV si Pillow no soporta el contenedor
         np_buf = np.frombuffer(image_bytes, dtype=np.uint8)
@@ -67,7 +71,21 @@ def decode_with_exif_normalization(image_bytes: bytes) -> Tuple[np.ndarray, bool
             raise ValueError(
                 "No se pudo decodificar la imagen. Sube un archivo JPG, PNG o WebP válido."
             )
-        return decoded, False
+        return _cap_decoded_resolution(decoded), False
+
+
+def _cap_decoded_resolution(image_bgr: np.ndarray) -> np.ndarray:
+    """Limita fotos ultra-grandes (ej. 12-48MP) a 2400px para evitar picos OOM en contenedores 512MB."""
+    h, w = image_bgr.shape[:2]
+    max_side = max(h, w)
+    if max_side <= MAX_DECODED_SIDE:
+        return image_bgr
+    scale = MAX_DECODED_SIDE / float(max_side)
+    return cv2.resize(
+        image_bgr,
+        (int(round(w * scale)), int(round(h * scale))),
+        interpolation=cv2.INTER_AREA,
+    )
 
 
 def rotate_image_clockwise(image_bgr: np.ndarray, degrees: int) -> np.ndarray:
@@ -372,11 +390,11 @@ def _detect_card_quadrilateral(image: np.ndarray) -> Optional[np.ndarray]:
     return best_pts / scale
 
 
-def _get_fsrcnn_superres(
+def _ensure_fsrcnn_model_path(
     models_dir: Optional[Path],
     model_url: str = DEFAULT_SUPERRES_MODEL_URL,
-) -> Optional[Any]:
-    """Carga (y cachea en disco/memoria) OpenCV DNN SuperRes FSRCNN x2 con fallback seguro."""
+) -> Optional[Path]:
+    """Asegura el archivo FSRCNN_x2.pb en disco sin retener buffers C++ de cv2.dnn en RAM."""
     if not hasattr(cv2, "dnn_superres"):
         return None
 
@@ -385,8 +403,11 @@ def _get_fsrcnn_superres(
     cache_key = str(model_path.resolve())
 
     with _SUPERRES_LOCK:
-        if cache_key in _SUPERRES_CACHE:
-            return _SUPERRES_CACHE[cache_key]
+        if cache_key in _SUPERRES_MODEL_PATHS:
+            cached = _SUPERRES_MODEL_PATHS[cache_key]
+            if cached is not None and cached.exists() and cached.stat().st_size >= 10_000:
+                return cached
+            return None
 
         try:
             target_dir.mkdir(parents=True, exist_ok=True)
@@ -402,21 +423,54 @@ def _get_fsrcnn_superres(
                         model_path.write_bytes(data)
 
             if not model_path.exists() or model_path.stat().st_size < 10_000:
-                _SUPERRES_CACHE[cache_key] = None
+                _SUPERRES_MODEL_PATHS[cache_key] = None
                 return None
 
-            sr = cv2.dnn_superres.DnnSuperResImpl_create()
-            sr.readModel(str(model_path))
-            sr.setModel("fsrcnn", 2)
-            _SUPERRES_CACHE[cache_key] = sr
-            logger.info("OpenCV DNN SuperRes FSRCNN x2 cargado desde %s", model_path)
-            return sr
+            _SUPERRES_MODEL_PATHS[cache_key] = model_path
+            logger.info("Modelo OpenCV DNN SuperRes FSRCNN x2 listo en %s", model_path)
+            return model_path
         except Exception as exc:
             logger.warning(
-                "No se pudo cargar FSRCNN x2 (se usará fallback INTER_LANCZOS4): %s", exc
+                "No se pudo preparar FSRCNN x2 (se usará fallback INTER_LANCZOS4): %s", exc
             )
-            _SUPERRES_CACHE[cache_key] = None
+            _SUPERRES_MODEL_PATHS[cache_key] = None
             return None
+
+
+def _upsample_fsrcnn_tiled(
+    image: np.ndarray,
+    model_path: Path,
+    tile_size: int = SUPERRES_TILE_SIZE,
+    pad: int = SUPERRES_TILE_PAD,
+    scale: int = 2,
+) -> np.ndarray:
+    """Ejecuta FSRCNN x2 por mosaicos 256x256 con solape para mantener la RAM <150MB y liberar al terminar."""
+    h, w = image.shape[:2]
+    out = np.empty((h * scale, w * scale, 3), dtype=np.uint8)
+    sr = cv2.dnn_superres.DnnSuperResImpl_create()
+    try:
+        sr.readModel(str(model_path))
+        sr.setModel("fsrcnn", scale)
+        for y in range(0, h, tile_size):
+            for x in range(0, w, tile_size):
+                y1 = max(0, y - pad)
+                x1 = max(0, x - pad)
+                y2 = min(h, y + tile_size + pad)
+                x2 = min(w, x + tile_size + pad)
+                up = sr.upsample(image[y1:y2, x1:x2])
+                ty1 = (y - y1) * scale
+                tx1 = (x - x1) * scale
+                ty2 = ty1 + min(tile_size, h - y) * scale
+                tx2 = tx1 + min(tile_size, w - x) * scale
+                out[
+                    y * scale : y * scale + (ty2 - ty1),
+                    x * scale : x * scale + (tx2 - tx1),
+                ] = up[ty1:ty2, tx1:tx2]
+                del up
+        return out
+    finally:
+        del sr
+        gc.collect()
 
 
 def _upscale_card_resolution(
@@ -429,20 +483,20 @@ def _upscale_card_resolution(
     target_min_width: int,
     superres_model_url: str,
 ) -> Tuple[np.ndarray, List[str]]:
-    """Conserva resolución nativa del cuadrilátero y aplica SuperRes FSRCNN x2 o Lanczos4 si es pequeña."""
+    """Conserva resolución nativa del cuadrilátero y aplica SuperRes FSRCNN x2 (en mosaicos) o Lanczos4."""
     applied: List[str] = []
     working = image
     cur_h, cur_w = working.shape[:2]
 
-    # 1. Si el ancho recortado es menor a superres_min_width (ej. <1200px), aplica FSRCNN x2 o Lanczos4
+    # 1. Si el ancho recortado es menor a superres_min_width (ej. <1200px), aplica FSRCNN x2 en mosaicos o Lanczos4
     if perspective_corrected and cur_w < superres_min_width:
         sr_done = False
         if enable_superres:
-            sr_model = _get_fsrcnn_superres(models_dir, model_url=superres_model_url)
-            if sr_model is not None:
+            model_path = _ensure_fsrcnn_model_path(models_dir, model_url=superres_model_url)
+            if model_path is not None:
                 try:
                     with _SUPERRES_LOCK:
-                        working = sr_model.upsample(working)
+                        working = _upsample_fsrcnn_tiled(working, model_path)
                     applied.append("superres_fsrcnn_x2")
                     sr_done = True
                 except Exception as exc:
@@ -541,6 +595,8 @@ def preprocess_card(
         if ww >= 160 and wh >= 100 and 0.35 <= (ww / float(wh)) <= 3.2:
             working = warped
             perspective_corrected = True
+
+    del decoded
 
     working, scale_enhancements = _upscale_card_resolution(
         working,
