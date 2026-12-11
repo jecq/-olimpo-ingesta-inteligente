@@ -285,9 +285,13 @@ def test_upstash_quota_tuning_hf_space_and_render_v2_manifest() -> None:
     hf_start = (hf_root / "start_hf_worker.sh").read_text(encoding="utf-8")
     hf_readme = (hf_root / "README.md").read_text(encoding="utf-8")
     assert "USER appuser" in hf_dockerfile
+    assert "MALLOC_ARENA_MAX=2" in hf_dockerfile
+    assert "ca-certificates" in hf_dockerfile
     assert "EXPOSE 7860" in hf_dockerfile
     assert "/app/v2/deploy/hf/start_hf_worker.sh" in hf_dockerfile
     assert "v2.deploy.hf.health_server" in hf_start
+    assert "CELERY_POOL:-solo" in hf_start
+    assert "--pool=solo" in hf_start
     assert "--schedule=/tmp/celerybeat-schedule" in hf_start
     for flag in ("--without-gossip", "--without-mingle", "--without-heartbeat"):
         assert flag in hf_start
