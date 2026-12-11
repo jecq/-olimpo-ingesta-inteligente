@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+import redis
 from celery import Celery
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -75,6 +76,7 @@ def test_cors_allows_explicit_https_in_production_and_preflight_headers() -> Non
 
 
 def test_celery_tls_configuration_supports_rediss_and_plain_redis() -> None:
+    assert redis.VERSION >= (6, 1, 0)
     assert build_redis_ssl_options("redis://redis:6379/0") is None
 
     req_opts = build_redis_ssl_options("rediss://default:pwd@redis.example.com:6379/0")
