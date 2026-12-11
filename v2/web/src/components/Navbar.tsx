@@ -35,7 +35,7 @@ export function Navbar() {
           <div className="leading-tight">
             <span className="block text-sm font-extrabold tracking-tight">Olimpo Ingesta v2</span>
             <span className="block text-[11px] font-medium text-slate-500">
-              eOlimpo Enterprise · Zero-Trust
+              Olimpo Enterprise · Zero-Trust
             </span>
           </div>
         </Link>
