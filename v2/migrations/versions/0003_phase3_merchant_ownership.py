@@ -1,7 +1,7 @@
 """Phase 3: merchant ownership (owner_user_id on merchants_master).
 
 Revision ID: 0003_phase3_merchant_ownership
-Revises: 0002_phase2_diagnostic_cards_provisioning
+Revises: 0002_phase2_diag_cards
 Create Date: 2026-12-10
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0003_phase3_merchant_ownership"
-down_revision: str | None = "0002_phase2_diagnostic_cards_provisioning"
+down_revision: str | None = "0002_phase2_diag_cards"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -1,6 +1,6 @@
 """Phase 2 tables: diagnostic_audits, smart_cards, provisioning_events.
 
-Revision ID: 0002_phase2_diagnostic_cards_provisioning
+Revision ID: 0002_phase2_diag_cards
 Revises: 0001_phase1_core_tables
 Create Date: 2026-12-10
 """
@@ -11,7 +11,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0002_phase2_diagnostic_cards_provisioning"
+revision: str = "0002_phase2_diag_cards"
 down_revision: str | None = "0001_phase1_core_tables"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import ssl
 import threading
 from pathlib import Path
@@ -325,3 +326,18 @@ def test_upstash_quota_tuning_hf_space_and_render_v2_manifest() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2.0)
+
+
+def test_alembic_revision_ids_fit_postgres_varchar32() -> None:
+    versions_dir = V2_ROOT / "migrations" / "versions"
+    migration_files = sorted(versions_dir.glob("*.py"))
+    assert len(migration_files) >= 3
+    pattern = re.compile(r'^revision(?:\s*:\s*str)?\s*=\s*["\']([^"\']+)["\']', re.MULTILINE)
+    for file_path in migration_files:
+        text = file_path.read_text(encoding="utf-8")
+        match = pattern.search(text)
+        assert match is not None, f"Falta revision en {file_path.name}"
+        rev_id = match.group(1)
+        assert len(rev_id) <= 32, (
+            f"Revision ID {rev_id!r} ({len(rev_id)} chars) excede VARCHAR(32) en PostgreSQL"
+        )
