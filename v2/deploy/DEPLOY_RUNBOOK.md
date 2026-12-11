@@ -102,3 +102,25 @@ python -m v2.scripts.smoke_prod \
 ```
 
 Todas las 7 pruebas (`api_health`, `api_presign_unauthorized`, `api_cors_preflight`, `api_card_not_found`, `web_login_route`, `web_upload_route`, `web_cms_route`) deben terminar en `[PASS]` con código de salida `0`.
+
+---
+
+## 4. Ruta 1 (100% Gratis — Piloto Vivo sin Railway)
+
+Esta arquitectura mantiene **cero costo** usando la misma base Supabase (sin colisión de tablas frente a `card_ingestions` de v1.0):
+
+| Componente | Servicio Free | Artefacto en Repo | Notas Clave |
+| :--- | :--- | :--- | :--- |
+| **API Gateway (`api-v2.olimpoenterprise.space`)** | **Render Free** (Web Docker) | `v2/deploy/render/render.v2.yaml` | `RUN_MIGRATIONS_ON_START=true`, `ALLOWED_ORIGINS=https://tarjeta.olimpoenterprise.space`, `/health`. |
+| **Worker + Beat (OpenCV 16 GB RAM)** | **Hugging Face Space Privado** (Docker 2 vCPU / 16 GB) | `v2/deploy/hf/Dockerfile` | **Visibilidad Private obligatoria**. Levanta `health_server` en `:7860`, `beat` en `/tmp/celerybeat-schedule` y `worker` con ahorro de comandos Redis (`--without-gossip --without-mingle --without-heartbeat`). |
+| **Redis Broker/Backend** | **Upstash Redis Free** (`rediss://`) | `v2/celery_app.py` | Usa TLS `REDIS_TLS_CERT_REQS=CERT_REQUIRED`, `worker_enable_remote_control=False` y `visibility_timeout=10800` (3 h). |
+| **Base de Datos + PostGIS** | **Supabase PostgreSQL** (Session Pooler `:5432`) | `v2/deploy/supabase/00_enable_postgis.sql` | Cero colisiones con v1.0 (`card_ingestions` vs. tablas `v2`: `users_auth`, `ingestion_jobs`, `merchants_master`, `smart_cards`, `diagnostic_audits`, `provisioning_events`, `payment_verifications`, `vertical_registry`, `alembic_version`). |
+| **Storage + CDN + Frontend** | **Cloudflare R2 + Pages** | `v2/deploy/r2/cors_private_bucket.json`, `v2/web/` | Buckets `olimpo-v2-private` (CORS estricto) y `olimpo-v2-public` (`media.olimpoenterprise.space`), frontend en `tarjeta.olimpoenterprise.space`. |
+
+### Secuencia Rápida Ruta 1
+1. **Supabase:** Ejecuta `v2/deploy/supabase/00_enable_postgis.sql` en SQL Editor y copia la URI **Session Pooler** (IPv4 `:5432`) con prefijo `postgresql+psycopg://...`.
+2. **Upstash Redis:** Crea una base Redis Free, copia su URI `rediss://...` y verifica `REDIS_TLS_CERT_REQS=CERT_REQUIRED`.
+3. **Render (`v2/deploy/render/render.v2.yaml`):** Crea el Blueprint/Web Service apuntando a la rama `v2-ecosystem`, carga los secretos (`DATABASE_URL`, `REDIS_URL`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `R2_*`, `CULQI_WEBHOOK_SECRET`, `OLIMPO_ENVELOPE_HMAC_SECRET`) y conecta el dominio `api-v2.olimpoenterprise.space` (CNAME en Cloudflare inicialmente en **DNS Only / nube gris** hasta emitir TLS, luego proxied si deseas).
+4. **HF Private Space (`v2/deploy/hf/`):** Crea un Space Docker **Private** (`sdk: docker`, `app_port: 7860`), sube el contenido de la rama `v2-ecosystem` usando `v2/deploy/hf/Dockerfile` (o sincroniza el repo manteniendo el `Dockerfile`/`README.md` del Space), carga las variables/secrets en **Settings → Variables and secrets** y confirma estado **Running** en `:7860/health`.
+5. **Bootstrap Admin + Cloudflare Pages + Smoke:** Ejecuta `python -m v2.scripts.bootstrap_admin --email <correo> --whatsapp +51...` con `DATABASE_URL` de Supabase, despliega `v2/web` en Cloudflare Pages (`tarjeta.olimpoenterprise.space`) con `NEXT_PUBLIC_API_BASE_URL=https://api-v2.olimpoenterprise.space` y `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, autoriza `https://tarjeta.olimpoenterprise.space` en Google Cloud OAuth y ejecuta `python -m v2.scripts.smoke_prod`.
+

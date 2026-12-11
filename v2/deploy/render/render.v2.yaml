@@ -1,0 +1,54 @@
+services:
+  - type: web
+    name: olimpo-ingesta-v2-api
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: v2-ecosystem
+    dockerfilePath: v2/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash-lite
+      - key: ALLOW_DEMO_FALLBACK
+        value: "false"
+      - key: ALLOWED_ORIGINS
+        value: https://tarjeta.olimpoenterprise.space
+      - key: SMART_CARD_PUBLIC_BASE_URL
+        value: https://tarjeta.olimpoenterprise.space
+      - key: R2_BUCKET_PRIVATE
+        value: olimpo-v2-private
+      - key: R2_BUCKET_PUBLIC
+        value: olimpo-v2-public
+      - key: R2_PUBLIC_DOMAIN
+        value: media.olimpoenterprise.space
+      - key: REDIS_TLS_CERT_REQS
+        value: CERT_REQUIRED
+      - key: RUN_MIGRATIONS_ON_START
+        value: "true"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_ENDPOINT_URL
+        sync: false
+      - key: CULQI_WEBHOOK_SECRET
+        sync: false
+      - key: OLIMPO_ENVELOPE_HMAC_SECRET
+        sync: false

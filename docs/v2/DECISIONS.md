@@ -44,6 +44,10 @@
 
 ## ADR-012 · Fail-Fast CORS en Producción, TLS Redis en Celery y Alta Idempotente de `SUPER_ADMIN`
 - **Decisión:** Prohibir `ALLOWED_ORIGINS=*` (o HTTP no cifrado) cuando `APP_ENV=production` fallando al arranque, configurar SSL automático en Celery para URLs `rediss://`, y pre-registrar administradores vía `bootstrap_admin.py` con marcador `pending-google-sub:<email>` que se vincula al `sub` real en el primer login OAuth con `email_verified == true`.
-- **Motivo:** Prevenir configuraciones inseguras en Railway, compatibilizar colas con Redis administrado con TLS y permitir bootstrap operativo antes de capturar el `sub` de Google del administrador.
+- **Motivo:** Prevenir configuraciones inseguras en producción, compatibilizar colas con Redis administrado con TLS y permitir bootstrap operativo antes de capturar el `sub` de Google del administrador.
+
+## ADR-013 · Ruta 1 Sin Costo (Render Free + HF Private Space 16 GB + Upstash Redis)
+- **Decisión:** Desplegar el piloto 24/7 combinando Render Free (API Gateway vía `v2/deploy/render/render.v2.yaml`), Hugging Face Private Docker Space (`v2/deploy/hf/` con servidor HTTP `/health` en `:7860`, Celery Worker + Beat y 16 GB RAM para OpenCV), Upstash Redis TLS (`worker_enable_remote_control=False`, `--without-gossip --without-mingle --without-heartbeat`, `visibility_timeout=10800`), Supabase (tablas v2 aisladas sin colisión frente a `card_ingestions` v1.0) y Cloudflare R2/Pages.
+- **Motivo:** Operar v2.0 end-to-end 100% en la nube con costo `$0` manteniendo holgura de memoria para OpenCV y preservando la cuota diaria de comandos en Upstash Free.
 
 

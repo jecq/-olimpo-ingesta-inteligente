@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import ssl
+import threading
 from pathlib import Path
 
 import httpx
@@ -13,9 +14,10 @@ from sqlalchemy import func, select
 from v2.auth.google_jwt import GoogleJWKSVerifier
 from v2.auth.rbac import get_google_verifier
 from v2.auth.roles import Role, UserStatus
-from v2.celery_app import build_redis_ssl_options, configure_redis_tls
+from v2.celery_app import build_redis_ssl_options, celery_app, configure_redis_tls
 from v2.config import SettingsV2
 from v2.db.session import Base, create_db_engine, get_db, make_session_factory
+from v2.deploy.hf.health_server import create_health_server
 from v2.main import create_app
 from v2.models.deduplication import DEFAULT_VERTICALS
 from v2.models.entities import UserAuth, VerticalRegistry
@@ -267,3 +269,59 @@ def test_smoke_prod_pass_and_failure_detection() -> None:
 
     # Verifica también validación de argumentos inválidos por CLI sin salida exit 0
     assert smoke_main(["--api-url", "", "--web-url", web_url]) == 1
+
+
+def test_upstash_quota_tuning_hf_space_and_render_v2_manifest() -> None:
+    assert celery_app.conf.worker_enable_remote_control is False
+    assert celery_app.conf.broker_transport_options["visibility_timeout"] == 10800
+
+    start_worker = (DEPLOY_ROOT / "scripts" / "start_worker.sh").read_text(encoding="utf-8")
+    for flag in ("--without-gossip", "--without-mingle", "--without-heartbeat"):
+        assert flag in start_worker
+
+    hf_root = DEPLOY_ROOT / "hf"
+    hf_dockerfile = (hf_root / "Dockerfile").read_text(encoding="utf-8")
+    hf_start = (hf_root / "start_hf_worker.sh").read_text(encoding="utf-8")
+    hf_readme = (hf_root / "README.md").read_text(encoding="utf-8")
+    assert "USER appuser" in hf_dockerfile
+    assert "EXPOSE 7860" in hf_dockerfile
+    assert "/app/v2/deploy/hf/start_hf_worker.sh" in hf_dockerfile
+    assert "v2.deploy.hf.health_server" in hf_start
+    assert "--schedule=/tmp/celerybeat-schedule" in hf_start
+    for flag in ("--without-gossip", "--without-mingle", "--without-heartbeat"):
+        assert flag in hf_start
+    assert "app_port: 7860" in hf_readme
+    assert "sdk: docker" in hf_readme
+
+    render_manifest = (DEPLOY_ROOT / "render" / "render.v2.yaml").read_text(encoding="utf-8")
+    assert "name: olimpo-ingesta-v2-api" in render_manifest
+    assert "plan: free" in render_manifest
+    assert "branch: v2-ecosystem" in render_manifest
+    assert "dockerfilePath: v2/api/Dockerfile" in render_manifest
+    assert "healthCheckPath: /health" in render_manifest
+    assert "value: https://tarjeta.olimpoenterprise.space" in render_manifest
+    assert 'value: "*"' not in render_manifest
+    assert "RUN_MIGRATIONS_ON_START" in render_manifest
+
+    # Verifica que el servidor HTTP mínimo de HF Space responde 200 OK en /health y /
+    server = create_health_server(host="127.0.0.1", port=0)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        res_health = httpx.get(f"http://127.0.0.1:{port}/health", timeout=5.0)
+        assert res_health.status_code == 200
+        payload = res_health.json()
+        assert payload["status"] == "ok"
+        assert payload["service"] == "olimpo-ingesta-v2-hf-worker"
+        assert "q_intake_realtime" in payload["queues"]
+
+        res_root = httpx.get(f"http://127.0.0.1:{port}/", timeout=5.0)
+        assert res_root.status_code == 200
+
+        res_404 = httpx.get(f"http://127.0.0.1:{port}/unknown", timeout=5.0)
+        assert res_404.status_code == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2.0)

@@ -16,6 +16,9 @@ elif [ "${MODE}" = "worker" ]; then
     -Q "${QUEUES}" \
     --concurrency="${CONCURRENCY}" \
     --max-tasks-per-child="${MAX_TASKS}" \
+    --without-gossip \
+    --without-mingle \
+    --without-heartbeat \
     -l "${LOGLEVEL}"
 else
   echo "[olimpo-v2-worker] Unsupported WORKER_MODE: ${MODE} (expected 'worker' or 'beat')" >&2

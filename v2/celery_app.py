@@ -67,6 +67,8 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,
     worker_prefetch_multiplier=1,
     worker_max_tasks_per_child=50,
+    worker_enable_remote_control=False,
+    broker_transport_options={"visibility_timeout": 10800},
     task_queues=(
         Queue("q_intake_realtime", default_exchange, routing_key="q_intake_realtime"),
         Queue("q_labs_deferred", default_exchange, routing_key="q_labs_deferred"),
