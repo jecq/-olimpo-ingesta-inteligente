@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,6 +15,7 @@ import {
   RefreshCw,
   UploadCloud,
 } from "lucide-react";
+import { LiveCardAutoCapture } from "@/components/LiveCardAutoCapture";
 import {
   commitIntakeJob,
   getIntakeJobStatus,
@@ -29,25 +30,26 @@ const ASSET_OPTIONS: { value: AssetType; label: string; accept: string; hint: st
     value: "BUSINESS_CARD",
     label: "Tarjeta de Negocio (H / V / Cuadrada)",
     accept: "image/jpeg,image/png,image/webp",
-    hint: "Rectificación adaptativa respetando proporción natural.",
+    hint: "Escáner automático en vivo + rectificación adaptativa sin deformar.",
   },
   {
     value: "BROCHURE_FLYER",
     label: "Volante / Flyer / Carta",
     accept: "image/jpeg,image/png,image/webp",
-    hint: "Preserva márgenes y bloques informativos completos.",
-  },
-  {
-    value: "CATALOG_FILE",
-    label: "Catálogo (.xlsx, .csv, .pdf)",
-    accept: ".xlsx,.xls,.csv,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    hint: "Parser tabular directo sin consumo de OpenCV (hasta 25 MB).",
+    hint: "Auto-captura preservando márgenes y bloques informativos.",
   },
   {
     value: "FREE_PHOTO",
     label: "Foto Libre (Vitrina / Producto / Local)",
     accept: "image/jpeg,image/png,image/webp",
-    hint: "Sin homografía forzada; extracción directa de comercio y SKUs.",
+    hint: "Auto-captura sin homografía forzada; extrae comercio y SKUs.",
+  },
+  {
+    value: "CATALOG_FILE",
+    label: "Catálogo (.xlsx, .csv, .pdf)",
+    accept:
+      ".xlsx,.xls,.csv,.pdf,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    hint: "Parser tabular directo sin OpenCV (hasta 25 MB).",
   },
 ];
 
@@ -58,7 +60,12 @@ export default function UploadV2Page() {
 
   const [assetType, setAssetType] = useState<AssetType>("BUSINESS_CARD");
   const [zoneId, setZoneId] = useState("LIM-SURCO");
+  const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(true);
+  const [scannerRestartSignal, setScannerRestartSignal] = useState(0);
+
   const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [captureLabel, setCaptureLabel] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState<string>("");
 
   const [machineState, setMachineState] = useState<IntakeMachineState>("IDLE");
@@ -66,6 +73,8 @@ export default function UploadV2Page() {
   const [jobResult, setJobResult] = useState<JobStatusResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputId = useId();
   const cameraInputId = useId();
   const zoneInputId = useId();
@@ -80,22 +89,26 @@ export default function UploadV2Page() {
     setAuthChecked(true);
   }, [router]);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+    };
+  }, [previewUrl]);
+
   const currentAssetMeta = useMemo(
     () => ASSET_OPTIONS.find((o) => o.value === assetType) || ASSET_OPTIONS[0],
     [assetType]
   );
 
-  const handleSelectFile = (nextFile: File | null | undefined) => {
-    if (!nextFile) return;
-    setFile(nextFile);
-    setJobResult(null);
-    setErrorMessage(null);
-    setUploadProgress(0);
-    setMachineState("IDLE");
-    setIdempotencyKey(`web-${crypto.randomUUID()}`);
-  };
+  const isBusy =
+    machineState === "REQUESTING_PRESIGN" ||
+    machineState === "UPLOADING_R2" ||
+    machineState === "COMMITTING" ||
+    machineState === "PROCESSING_ASYNC";
 
-  const pollUntilComplete = async (idToken: string, jobId: string): Promise<void> => {
+  const pollUntilComplete = useCallback(async (idToken: string, jobId: string): Promise<void> => {
     const maxPolls = 45;
     for (let i = 0; i < maxPolls; i++) {
       const statusResp = await getIntakeJobStatus(idToken, jobId);
@@ -122,54 +135,90 @@ export default function UploadV2Page() {
     }
     setMachineState("REJECTED_FEEDBACK");
     setErrorMessage("El worker sigue procesando. Consulta el estado luego desde tu CMS.");
-  };
+  }, []);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!session) {
-      router.push("/login");
-      return;
+  const processUpload = useCallback(
+    async (targetFile: File, activeIdemKey: string) => {
+      const activeSession = session || loadGoogleSession();
+      if (!activeSession) {
+        router.push("/login");
+        return;
+      }
+
+      setErrorMessage(null);
+      setJobResult(null);
+      setUploadProgress(0);
+
+      try {
+        setMachineState("REQUESTING_PRESIGN");
+        const presign = await requestPresign(activeSession.idToken, {
+          asset_type: assetType,
+          mime_type: targetFile.type || "application/octet-stream",
+          size_bytes: targetFile.size,
+          zone_id: zoneId.trim() || undefined,
+        });
+
+        setMachineState("UPLOADING_R2");
+        await uploadBinaryToR2WithProgress(presign.upload_url, targetFile, setUploadProgress);
+
+        setMachineState("COMMITTING");
+        const committed = await commitIntakeJob(activeSession.idToken, activeIdemKey, {
+          job_id: presign.job_id,
+          object_key: presign.object_key,
+          asset_type: assetType,
+          zone_id: zoneId.trim() || undefined,
+        });
+
+        setMachineState("PROCESSING_ASYNC");
+        await pollUntilComplete(activeSession.idToken, committed.job_id);
+      } catch (err) {
+        setMachineState("REJECTED_FEEDBACK");
+        setErrorMessage(
+          err instanceof Error ? err.message : "Error inesperado en el flujo de ingesta v2."
+        );
+      }
+    },
+    [assetType, pollUntilComplete, router, session, zoneId]
+  );
+
+  const handleCapturedOrSelectedFile = useCallback(
+    (nextFile: File | null | undefined, sourceLabel: string) => {
+      if (!nextFile) return;
+
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+
+      const nextPreview = nextFile.type.startsWith("image/") ? URL.createObjectURL(nextFile) : null;
+      const newKey = `web-${crypto.randomUUID()}`;
+
+      setFile(nextFile);
+      setPreviewUrl(nextPreview);
+      setCaptureLabel(sourceLabel);
+      setIdempotencyKey(newKey);
+      setJobResult(null);
+      setErrorMessage(null);
+      setUploadProgress(0);
+
+      void processUpload(nextFile, newKey);
+    },
+    [previewUrl, processUpload]
+  );
+
+  const handleResetToScanner = useCallback(() => {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
     }
-    if (!file) {
-      setErrorMessage("Selecciona una imagen o catálogo antes de continuar.");
-      return;
-    }
-
-    const activeIdemKey = idempotencyKey || `web-${crypto.randomUUID()}`;
-    if (!idempotencyKey) setIdempotencyKey(activeIdemKey);
-
+    setFile(null);
+    setPreviewUrl(null);
+    setCaptureLabel(null);
+    setJobResult(null);
     setErrorMessage(null);
     setUploadProgress(0);
-
-    try {
-      setMachineState("REQUESTING_PRESIGN");
-      const presign = await requestPresign(session.idToken, {
-        asset_type: assetType,
-        mime_type: file.type || "application/octet-stream",
-        size_bytes: file.size,
-        zone_id: zoneId.trim() || undefined,
-      });
-
-      setMachineState("UPLOADING_R2");
-      await uploadBinaryToR2WithProgress(presign.upload_url, file, setUploadProgress);
-
-      setMachineState("COMMITTING");
-      const committed = await commitIntakeJob(session.idToken, activeIdemKey, {
-        job_id: presign.job_id,
-        object_key: presign.object_key,
-        asset_type: assetType,
-        zone_id: zoneId.trim() || undefined,
-      });
-
-      setMachineState("PROCESSING_ASYNC");
-      await pollUntilComplete(session.idToken, committed.job_id);
-    } catch (err) {
-      setMachineState("REJECTED_FEEDBACK");
-      setErrorMessage(
-        err instanceof Error ? err.message : "Error inesperado en el flujo de ingesta v2."
-      );
-    }
-  };
+    setMachineState("IDLE");
+    setIdempotencyKey("");
+    setScannerRestartSignal((prev) => prev + 1);
+  }, [previewUrl]);
 
   if (!authChecked) {
     return (
@@ -183,22 +232,46 @@ export default function UploadV2Page() {
   const createdSlug = jobResult?.result_payload?.smart_card_contract?.slug;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8 space-y-6">
+    <div className="mx-auto max-w-2xl px-4 py-6 space-y-5">
       <div className="space-y-1">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-700">
-          Directo a Cloudflare R2 · Asíncrono 202
+          Escáner en Vivo + Directo a R2 · Asíncrono 202
         </span>
-        <h1 className="text-2xl font-extrabold text-slate-900">Nueva Ingesta Multi-Formato</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900">Escanear Activo Comercial</h1>
         <p className="text-sm text-slate-600">
-          Sube tarjetas, flyers, catálogos o fotos libres directamente al bucket privado{" "}
-          <code>raw/*</code> sin saturar el API Gateway.
+          Encuadra con auto-captura automática (o usa galería/catálogo) y lo procesamos en el
+          pipeline v2.
         </p>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-5"
-      >
+      {/* Inputs ocultos de respaldo (galería y cámara nativa) */}
+      <input
+        ref={galleryInputRef}
+        id={fileInputId}
+        name="asset_file"
+        type="file"
+        accept={currentAssetMeta.accept}
+        onChange={(e) => {
+          handleCapturedOrSelectedFile(e.target.files?.[0], "Archivo seleccionado");
+          e.currentTarget.value = "";
+        }}
+        className="sr-only"
+      />
+      <input
+        ref={nativeCameraInputRef}
+        id={cameraInputId}
+        name="asset_camera"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={(e) => {
+          handleCapturedOrSelectedFile(e.target.files?.[0], "Foto cámara nativa");
+          e.currentTarget.value = "";
+        }}
+        className="sr-only"
+      />
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
         <fieldset className="space-y-2">
           <legend className="text-xs font-bold uppercase tracking-wide text-slate-600">
             1. Tipo de Activo Comercial
@@ -220,10 +293,17 @@ export default function UploadV2Page() {
                     name="asset_type"
                     value={opt.value}
                     checked={checked}
+                    disabled={isBusy}
                     onChange={() => {
                       setAssetType(opt.value);
-                      setFile(null);
-                      setMachineState("IDLE");
+                      if (opt.value !== "CATALOG_FILE") {
+                        handleResetToScanner();
+                      } else {
+                        setFile(null);
+                        setPreviewUrl(null);
+                        setMachineState("IDLE");
+                        setErrorMessage(null);
+                      }
                     }}
                     className="mt-0.5 accent-indigo-600"
                   />
@@ -246,91 +326,103 @@ export default function UploadV2Page() {
             name="zone_id"
             type="text"
             value={zoneId}
+            disabled={isBusy}
             onChange={(e) => setZoneId(e.target.value)}
             autoCorrect="off"
             spellCheck={false}
-            className="min-h-[46px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            className="min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
           />
         </div>
 
-        <div className="space-y-2">
-          <p className="block text-xs font-bold text-slate-700">
-            2. Archivo o Foto ({currentAssetMeta.label})
+        {/* Paso 2: Escáner en vivo (para imágenes) o selector de catálogo */}
+        <div className="space-y-3">
+          <p className="block text-xs font-bold uppercase tracking-wide text-slate-600">
+            2. Captura ({currentAssetMeta.label})
           </p>
 
-          {assetType !== "CATALOG_FILE" ? (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label
-                htmlFor={cameraInputId}
-                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
-              >
-                <Camera className="h-4 w-4" aria-hidden="true" />
-                <span>Tomar foto con cámara</span>
-              </label>
-              <input
-                id={cameraInputId}
-                name="asset_camera"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={(e) => handleSelectFile(e.target.files?.[0])}
-                className="sr-only"
-              />
-
-              <label
-                htmlFor={fileInputId}
-                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
-              >
-                <FolderOpen className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-                <span>Elegir de galería / archivo</span>
-              </label>
-              <input
-                id={fileInputId}
-                name="asset_file"
-                type="file"
-                accept={currentAssetMeta.accept}
-                onChange={(e) => handleSelectFile(e.target.files?.[0])}
-                className="sr-only"
-              />
-            </div>
-          ) : (
-            <div>
-              <label
-                htmlFor={fileInputId}
-                className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-emerald-400 bg-emerald-50/70 px-4 py-3 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+          {assetType === "CATALOG_FILE" ? (
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => galleryInputRef.current?.click()}
+                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-emerald-400 bg-emerald-50/70 px-4 py-3 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
               >
                 <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                <span>Seleccionar Excel / CSV / PDF</span>
-              </label>
-              <input
-                id={fileInputId}
-                name="asset_file"
-                type="file"
-                accept={currentAssetMeta.accept}
-                onChange={(e) => handleSelectFile(e.target.files?.[0])}
-                className="sr-only"
-              />
+                <span>Seleccionar Excel / CSV / PDF (se envía automáticamente)</span>
+              </button>
+              {file && (
+                <div className="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-700">
+                  <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                    {file.name}
+                  </span>
+                  <span className="shrink-0 text-[11px] text-slate-500">
+                    {(file.size / 1024).toFixed(1)} KB
+                  </span>
+                </div>
+              )}
             </div>
-          )}
-
-          {!file && (
-            <p className="text-[11px] font-medium text-slate-500">
-              Primero toma una foto o selecciona un archivo para habilitar el envío.
-            </p>
-          )}
-          {file && (
-            <div className="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-700">
-              <span className="inline-flex items-center gap-1.5 font-semibold truncate">
-                {assetType === "CATALOG_FILE" ? (
-                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                ) : (
-                  <ImagePlus className="h-4 w-4 text-indigo-600" aria-hidden="true" />
-                )}
-                {file.name}
-              </span>
-              <span className="shrink-0 text-[11px] text-slate-500">
-                {(file.size / 1024).toFixed(1)} KB
-              </span>
+          ) : !file ? (
+            <LiveCardAutoCapture
+              assetType={assetType}
+              autoCaptureEnabled={autoCaptureEnabled}
+              onToggleAutoCapture={setAutoCaptureEnabled}
+              disabled={isBusy}
+              restartSignal={scannerRestartSignal}
+              onCaptureFile={(capturedFile, mode) =>
+                handleCapturedOrSelectedFile(
+                  capturedFile,
+                  mode === "auto" ? "Capturada automáticamente" : "Captura manual"
+                )
+              }
+              onOpenGallery={() => galleryInputRef.current?.click()}
+              onOpenNativeCamera={() => nativeCameraInputRef.current?.click()}
+            />
+          ) : (
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-950 p-4 text-white">
+              {previewUrl && (
+                <img
+                  src={previewUrl}
+                  alt="Vista previa del activo capturado"
+                  className="mx-auto max-h-64 w-auto rounded-xl object-contain"
+                />
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  {captureLabel || file.name} · {(file.size / 1024).toFixed(0)} KB
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={handleResetToScanner}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Reactivar escáner
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => nativeCameraInputRef.current?.click()}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-50"
+                  >
+                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cámara nativa
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 disabled:opacity-50"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    Otra de galería
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -342,7 +434,10 @@ export default function UploadV2Page() {
             className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-2 text-xs"
           >
             <div className="flex items-center justify-between font-bold text-indigo-950">
-              <span>Estado: {machineState}</span>
+              <span className="inline-flex items-center gap-1.5">
+                {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                Estado: {machineState}
+              </span>
               <span>{uploadProgress}% R2</span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-indigo-100">
@@ -374,6 +469,18 @@ export default function UploadV2Page() {
               <p>{errorMessage}</p>
             </div>
           </div>
+        )}
+
+        {machineState === "REJECTED_FEEDBACK" && file && (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void processUpload(file, idempotencyKey || `web-${crypto.randomUUID()}`)}
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <UploadCloud className="h-4 w-4" aria-hidden="true" />
+            Reintentar envío con mismo Idempotency-Key
+          </button>
         )}
 
         {machineState === "READY_CARD" && jobResult && (
@@ -409,47 +516,6 @@ export default function UploadV2Page() {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="submit"
-            disabled={
-              !file ||
-              machineState === "REQUESTING_PRESIGN" ||
-              machineState === "UPLOADING_R2" ||
-              machineState === "COMMITTING" ||
-              machineState === "PROCESSING_ASYNC"
-            }
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {machineState === "PROCESSING_ASYNC" || machineState === "UPLOADING_R2" ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <UploadCloud className="h-4 w-4" aria-hidden="true" />
-            )}
-            {machineState === "REJECTED_FEEDBACK"
-              ? "Reintentar con mismo Idempotency-Key"
-              : "Subir directo a R2 y Procesar"}
-          </button>
-
-          {machineState !== "IDLE" && (
-            <button
-              type="button"
-              onClick={() => {
-                setFile(null);
-                setJobResult(null);
-                setErrorMessage(null);
-                setUploadProgress(0);
-                setMachineState("IDLE");
-                setIdempotencyKey("");
-              }}
-              className="inline-flex min-h-[48px] items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Limpiar
-            </button>
-          )}
-        </div>
-
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-500">
           <Link href="/" className="hover:text-indigo-700">
             ← Volver al inicio
@@ -458,7 +524,7 @@ export default function UploadV2Page() {
             Ir a CMS Dueño →
           </Link>
         </div>
-      </form>
+      </div>
     </div>
   );
 }

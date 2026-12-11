@@ -161,3 +161,26 @@ def test_job_ownership_rbac_allows_owner_zone_supervisor_and_admin_only(v2_env, 
     assert client.get(
         f"/api/v2/intake/jobs/{job_id}", headers={"Authorization": f"Bearer {other_seller_jwt}"}
     ).status_code == 403
+
+
+def test_super_admin_can_presign_and_commit_intake(v2_env, make_google_jwt):
+    client = v2_env["client"]
+    r2 = v2_env["r2"]
+    admin_jwt = make_google_jwt(sub="sub-admin-01", email="admin@eolimpo.pe")
+
+    presign = client.post(
+        "/api/v2/intake/presign",
+        headers={"Authorization": f"Bearer {admin_jwt}"},
+        json={"asset_type": "BUSINESS_CARD", "mime_type": "image/jpeg", "size_bytes": 2048},
+    )
+    assert presign.status_code == 200
+    body = presign.json()
+    r2.put_private_bytes(body["object_key"], make_test_image_jpeg(), "image/jpeg")
+
+    commit = client.post(
+        "/api/v2/intake/commit",
+        headers={"Authorization": f"Bearer {admin_jwt}", "Idempotency-Key": "idem-admin-0001"},
+        json={"job_id": body["job_id"], "object_key": body["object_key"], "asset_type": "BUSINESS_CARD"},
+    )
+    assert commit.status_code == 202
+    assert commit.json()["status"] == "QUEUED"

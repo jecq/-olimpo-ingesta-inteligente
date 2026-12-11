@@ -82,7 +82,12 @@ async def presign_intake_upload(
     current_user: Annotated[
         UserAuth,
         Depends(
-            require_role(Role.VENDEDOR_CAMPO, Role.SUPERVISOR_ZONA, Role.CANAL_REMOTO_VERIFICADO)
+            require_role(
+                Role.VENDEDOR_CAMPO,
+                Role.SUPERVISOR_ZONA,
+                Role.CANAL_REMOTO_VERIFICADO,
+                Role.SUPER_ADMIN,
+            )
         ),
     ],
     r2: Annotated[R2ServiceProtocol, Depends(get_r2_service)],
@@ -136,7 +141,12 @@ async def commit_intake_job(
     current_user: Annotated[
         UserAuth,
         Depends(
-            require_role(Role.VENDEDOR_CAMPO, Role.SUPERVISOR_ZONA, Role.CANAL_REMOTO_VERIFICADO)
+            require_role(
+                Role.VENDEDOR_CAMPO,
+                Role.SUPERVISOR_ZONA,
+                Role.CANAL_REMOTO_VERIFICADO,
+                Role.SUPER_ADMIN,
+            )
         ),
     ],
     r2: Annotated[R2ServiceProtocol, Depends(get_r2_service)],
