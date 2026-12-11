@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
+  Camera,
   CheckCircle2,
   FileSpreadsheet,
+  FolderOpen,
   ImagePlus,
   Loader2,
   RefreshCw,
@@ -65,6 +67,7 @@ export default function UploadV2Page() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const fileInputId = useId();
+  const cameraInputId = useId();
   const zoneInputId = useId();
 
   useEffect(() => {
@@ -251,17 +254,70 @@ export default function UploadV2Page() {
         </div>
 
         <div className="space-y-2">
-          <label htmlFor={fileInputId} className="block text-xs font-bold text-slate-700">
-            2. Archivo ({currentAssetMeta.label})
-          </label>
-          <input
-            id={fileInputId}
-            name="asset_file"
-            type="file"
-            accept={currentAssetMeta.accept}
-            onChange={(e) => handleSelectFile(e.target.files?.[0])}
-            className="block w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-700 file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-600 file:px-4 file:py-2 file:text-xs file:font-bold file:text-white hover:file:bg-indigo-700"
-          />
+          <p className="block text-xs font-bold text-slate-700">
+            2. Archivo o Foto ({currentAssetMeta.label})
+          </p>
+
+          {assetType !== "CATALOG_FILE" ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <label
+                htmlFor={cameraInputId}
+                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3 text-xs font-bold text-white shadow-sm hover:bg-indigo-700"
+              >
+                <Camera className="h-4 w-4" aria-hidden="true" />
+                <span>Tomar foto con cámara</span>
+              </label>
+              <input
+                id={cameraInputId}
+                name="asset_camera"
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => handleSelectFile(e.target.files?.[0])}
+                className="sr-only"
+              />
+
+              <label
+                htmlFor={fileInputId}
+                className="flex min-h-[48px] cursor-pointer items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-xs font-bold text-slate-800 hover:bg-slate-100"
+              >
+                <FolderOpen className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                <span>Elegir de galería / archivo</span>
+              </label>
+              <input
+                id={fileInputId}
+                name="asset_file"
+                type="file"
+                accept={currentAssetMeta.accept}
+                onChange={(e) => handleSelectFile(e.target.files?.[0])}
+                className="sr-only"
+              />
+            </div>
+          ) : (
+            <div>
+              <label
+                htmlFor={fileInputId}
+                className="flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-emerald-400 bg-emerald-50/70 px-4 py-3 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+              >
+                <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                <span>Seleccionar Excel / CSV / PDF</span>
+              </label>
+              <input
+                id={fileInputId}
+                name="asset_file"
+                type="file"
+                accept={currentAssetMeta.accept}
+                onChange={(e) => handleSelectFile(e.target.files?.[0])}
+                className="sr-only"
+              />
+            </div>
+          )}
+
+          {!file && (
+            <p className="text-[11px] font-medium text-slate-500">
+              Primero toma una foto o selecciona un archivo para habilitar el envío.
+            </p>
+          )}
           {file && (
             <div className="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-700">
               <span className="inline-flex items-center gap-1.5 font-semibold truncate">
@@ -303,14 +359,18 @@ export default function UploadV2Page() {
           </div>
         )}
 
-        {machineState === "REJECTED_FEEDBACK" && errorMessage && (
+        {errorMessage && (
           <div
             role="alert"
             className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900"
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="font-bold">Insumo rechazado ({jobResult?.status || "ERROR"})</p>
+              <p className="font-bold">
+                {machineState === "REJECTED_FEEDBACK"
+                  ? `Insumo rechazado (${jobResult?.status || "ERROR"})`
+                  : "Acción requerida"}
+              </p>
               <p>{errorMessage}</p>
             </div>
           </div>
@@ -353,12 +413,13 @@ export default function UploadV2Page() {
           <button
             type="submit"
             disabled={
+              !file ||
               machineState === "REQUESTING_PRESIGN" ||
               machineState === "UPLOADING_R2" ||
               machineState === "COMMITTING" ||
               machineState === "PROCESSING_ASYNC"
             }
-            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-indigo-700 disabled:opacity-60"
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {machineState === "PROCESSING_ASYNC" || machineState === "UPLOADING_R2" ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -387,6 +448,15 @@ export default function UploadV2Page() {
               Limpiar
             </button>
           )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs font-semibold text-slate-500">
+          <Link href="/" className="hover:text-indigo-700">
+            ← Volver al inicio
+          </Link>
+          <Link href="/cms" className="hover:text-indigo-700">
+            Ir a CMS Dueño →
+          </Link>
         </div>
       </form>
     </div>
