@@ -8,9 +8,11 @@ import {
   Focus,
   ImagePlus,
   Loader2,
+  Play,
   RefreshCw,
   ScanLine,
   Sparkles,
+  Square,
 } from "lucide-react";
 import {
   AUTO_CAPTURE_CONFIG,
@@ -21,8 +23,12 @@ import {
 } from "@/lib/cardFrameAnalyzer";
 import type { AssetType } from "@/types/v2";
 
+const AUTO_CAPTURE_WARMUP_MS = 2500;
+
 export type AutoCapturePhase =
+  | "standby"
   | "initializing"
+  | "warming_up"
   | "searching"
   | "adjusting"
   | "stabilizing"
@@ -40,6 +46,7 @@ interface LiveCardAutoCaptureProps {
   onOpenGallery: () => void;
   onOpenNativeCamera: () => void;
   restartSignal?: number;
+  autoStart?: boolean;
 }
 
 export function LiveCardAutoCapture({
@@ -51,6 +58,7 @@ export function LiveCardAutoCapture({
   onOpenGallery,
   onOpenNativeCamera,
   restartSignal = 0,
+  autoStart = false,
 }: LiveCardAutoCaptureProps) {
   const toggleId = useId();
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -60,14 +68,23 @@ export function LiveCardAutoCapture({
   const prevGrayRef = useRef<Uint8Array | null>(null);
   const stableCyclesRef = useRef(0);
   const captureLockRef = useRef(false);
+  const warmupUntilRef = useRef(0);
+  const cameraSessionRef = useRef(0);
+  const autoCaptureEnabledRef = useRef(autoCaptureEnabled);
 
-  const [phase, setPhase] = useState<AutoCapturePhase>("initializing");
+  const [phase, setPhase] = useState<AutoCapturePhase>(autoStart ? "initializing" : "standby");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [stabilityProgress, setStabilityProgress] = useState(0);
+  const [warmupSecondsLeft, setWarmupSecondsLeft] = useState(0);
   const [metrics, setMetrics] = useState<FrameAnalysisMetrics | null>(null);
   const [streamActive, setStreamActive] = useState(false);
 
+  useEffect(() => {
+    autoCaptureEnabledRef.current = autoCaptureEnabled;
+  }, [autoCaptureEnabled]);
+
   const stopCamera = useCallback(() => {
+    cameraSessionRef.current += 1;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -78,12 +95,23 @@ export function LiveCardAutoCapture({
     }
     prevGrayRef.current = null;
     stableCyclesRef.current = 0;
+    warmupUntilRef.current = 0;
     setStabilityProgress(0);
+    setWarmupSecondsLeft(0);
+    setMetrics(null);
     setStreamActive(false);
   }, []);
 
+  const handlePauseScanner = useCallback(() => {
+    stopCamera();
+    captureLockRef.current = false;
+    setCameraError(null);
+    setPhase("standby");
+  }, [stopCamera]);
+
   const startCamera = useCallback(async () => {
     stopCamera();
+    const mySession = cameraSessionRef.current;
     captureLockRef.current = false;
     setCameraError(null);
     setPhase("initializing");
@@ -129,15 +157,33 @@ export function LiveCardAutoCapture({
         }
       }
 
+      if (cameraSessionRef.current !== mySession) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
       streamRef.current = mediaStream;
       const video = videoRef.current;
       if (video) {
         video.srcObject = mediaStream;
         await video.play();
       }
+
+      if (cameraSessionRef.current !== mySession) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
       setStreamActive(true);
-      setPhase(autoCaptureEnabled ? "searching" : "manual_ready");
+      if (autoCaptureEnabledRef.current) {
+        warmupUntilRef.current = Date.now() + AUTO_CAPTURE_WARMUP_MS;
+        setWarmupSecondsLeft(Math.ceil(AUTO_CAPTURE_WARMUP_MS / 1000));
+        setPhase("warming_up");
+      } else {
+        setPhase("manual_ready");
+      }
     } catch (err) {
+      if (cameraSessionRef.current !== mySession) return;
       const msg =
         err instanceof DOMException && err.name === "NotAllowedError"
           ? "Permiso de cámara denegado. Habilítalo o usa Cámara nativa / Galería abajo."
@@ -145,21 +191,34 @@ export function LiveCardAutoCapture({
       setCameraError(msg);
       setPhase("unavailable");
     }
-  }, [autoCaptureEnabled, stopCamera]);
+  }, [stopCamera]);
 
   useEffect(() => {
-    startCamera();
+    if (autoStart || restartSignal > 0) {
+      void startCamera();
+    } else {
+      stopCamera();
+      setPhase("standby");
+    }
     return () => {
       stopCamera();
     };
-  }, [restartSignal, startCamera, stopCamera]);
+  }, [autoStart, restartSignal, startCamera, stopCamera]);
 
   useEffect(() => {
     if (!streamActive || captureLockRef.current) return;
     stableCyclesRef.current = 0;
     prevGrayRef.current = null;
     setStabilityProgress(0);
-    setPhase(autoCaptureEnabled ? "searching" : "manual_ready");
+    if (autoCaptureEnabled) {
+      warmupUntilRef.current = Date.now() + AUTO_CAPTURE_WARMUP_MS;
+      setWarmupSecondsLeft(Math.ceil(AUTO_CAPTURE_WARMUP_MS / 1000));
+      setPhase("warming_up");
+    } else {
+      warmupUntilRef.current = 0;
+      setWarmupSecondsLeft(0);
+      setPhase("manual_ready");
+    }
   }, [autoCaptureEnabled, streamActive]);
 
   const executeCapture = useCallback(
@@ -192,10 +251,10 @@ export function LiveCardAutoCapture({
         setCameraError(
           err instanceof Error ? err.message : "No se pudo capturar el fotograma de la cámara."
         );
-        setPhase(autoCaptureEnabled ? "searching" : "manual_ready");
+        setPhase(autoCaptureEnabledRef.current ? "searching" : "manual_ready");
       }
     },
-    [assetType, autoCaptureEnabled, disabled, onCaptureFile, stopCamera]
+    [assetType, disabled, onCaptureFile, stopCamera]
   );
 
   useEffect(() => {
@@ -203,6 +262,19 @@ export function LiveCardAutoCapture({
 
     const timer = window.setInterval(() => {
       if (captureLockRef.current) return;
+
+      const remainingMs = warmupUntilRef.current - Date.now();
+      if (remainingMs > 0) {
+        stableCyclesRef.current = 0;
+        prevGrayRef.current = null;
+        setStabilityProgress(0);
+        setWarmupSecondsLeft(Math.ceil(remainingMs / 1000));
+        setPhase("warming_up");
+        return;
+      }
+
+      setWarmupSecondsLeft(0);
+
       const video = videoRef.current;
       const workCanvas = workCanvasRef.current;
       if (!video || !workCanvas || video.readyState < 2) return;
@@ -255,17 +327,31 @@ export function LiveCardAutoCapture({
 
   const statusConfig = (() => {
     switch (phase) {
+      case "standby":
+        return {
+          badge: "Escáner en pausa",
+          hint: `Presiona "Iniciar escáner" cuando tengas la ${guideLabel} frente a la cámara.`,
+          borderClass: "border-white/50",
+          badgeClass: "bg-slate-900/80 text-white",
+        };
       case "initializing":
         return {
           badge: "Iniciando cámara...",
-          hint: "Autoriza la cámara trasera para activar el escáner automático.",
+          hint: "Autoriza la cámara trasera para activar el escáner.",
           borderClass: "border-white/50",
           badgeClass: "bg-slate-900/80 text-white",
+        };
+      case "warming_up":
+        return {
+          badge: `Acomoda la ${guideLabel} (${warmupSecondsLeft || 1}s)`,
+          hint: "Apunta con calma; la auto-captura se activa al terminar la cuenta.",
+          borderClass: "border-sky-400",
+          badgeClass: "bg-sky-500 text-slate-950",
         };
       case "searching":
         return {
           badge: `Buscando ${guideLabel}`,
-          hint: `Encuadra la ${guideLabel} con buena luz — capturará automáticamente.`,
+          hint: `Encuadra la ${guideLabel} con buena luz — podrás revisarla antes de enviar.`,
           borderClass: "border-white/80",
           badgeClass: "bg-slate-900/85 text-white",
         };
@@ -282,14 +368,14 @@ export function LiveCardAutoCapture({
       case "stabilizing":
         return {
           badge: `Estabilizando ${stabilityProgress}%`,
-          hint: "¡Perfecto! Capturando automáticamente y enviando al motor v2...",
+          hint: "¡Perfecto! Capturando vista previa para tu confirmación...",
           borderClass: "border-emerald-400",
           badgeClass: "bg-emerald-500 text-slate-950",
         };
       case "capturing":
         return {
-          badge: "Capturando automáticamente...",
-          hint: "Congelando fotograma HD y subiendo a R2...",
+          badge: "Capturando fotograma...",
+          hint: "Congelando imagen HD para revisión...",
           borderClass: "border-emerald-300",
           badgeClass: "bg-indigo-600 text-white",
         };
@@ -303,7 +389,7 @@ export function LiveCardAutoCapture({
       case "captured":
         return {
           badge: "Fotograma capturado",
-          hint: "Procesando en el pipeline v2...",
+          hint: "Revisa la imagen antes de enviarla al pipeline v2.",
           borderClass: "border-emerald-400",
           badgeClass: "bg-emerald-600 text-white",
         };
@@ -336,7 +422,7 @@ export function LiveCardAutoCapture({
             </span>
             <span className="block text-[11px] text-slate-500">
               {autoCaptureEnabled
-                ? "Dispara sola al detectar encuadre nítido y estable"
+                ? "Espera 2.5 s para encuadrar y luego dispara al estabilizar"
                 : "Disparo manual con el botón de obturador"}
             </span>
           </label>
@@ -367,7 +453,51 @@ export function LiveCardAutoCapture({
       <canvas ref={workCanvasRef} className="hidden" aria-hidden="true" />
       <canvas ref={captureCanvasRef} className="hidden" aria-hidden="true" />
 
-      {phase === "unavailable" ? (
+      {phase === "standby" ? (
+        <div className="rounded-2xl border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-6 text-center space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-700">
+            <ScanLine className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-slate-900">
+              Escáner en pausa — listo cuando tú lo estés
+            </p>
+            <p className="text-xs text-slate-600">
+              Prepara tu {guideLabel} y pulsa el botón para encender la cámara trasera. Ninguna foto
+              se enviará sin tu confirmación.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => void startCamera()}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3 text-sm font-bold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <Play className="h-4 w-4" aria-hidden="true" />
+              Iniciar escáner
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onOpenNativeCamera}
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <Camera className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+              Cámara nativa
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onOpenGallery}
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <ImagePlus className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+              Galería
+            </button>
+          </div>
+        </div>
+      ) : phase === "unavailable" ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 p-6 text-center space-y-4">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
             <CameraOff className="h-6 w-6" aria-hidden="true" />
@@ -379,7 +509,7 @@ export function LiveCardAutoCapture({
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <button
               type="button"
-              onClick={startCamera}
+              onClick={() => void startCamera()}
               className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -473,7 +603,7 @@ export function LiveCardAutoCapture({
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-4 py-3 text-xs text-slate-200">
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-white">{statusConfig.hint}</p>
-              {autoCaptureEnabled && metrics && streamActive && (
+              {autoCaptureEnabled && metrics && streamActive && phase !== "warming_up" && (
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
                   <span className={metrics.hasCardContent ? "text-emerald-400" : "text-slate-400"}>
                     • Activo: {metrics.hasCardContent ? "OK" : "Buscando"}
@@ -488,30 +618,42 @@ export function LiveCardAutoCapture({
               )}
             </div>
 
-            {streamActive && (
+            <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 disabled={disabled}
-                onClick={() => void executeCapture("manual")}
-                className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-sm transition disabled:opacity-50 ${
-                  autoCaptureEnabled
-                    ? "border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                    : "bg-indigo-600 text-white hover:bg-indigo-500"
-                }`}
+                onClick={handlePauseScanner}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/20 px-3 py-2 text-xs font-bold text-rose-100 hover:bg-rose-500/30 disabled:opacity-50"
               >
-                {autoCaptureEnabled ? (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    Capturar ya
-                  </>
-                ) : (
-                  <>
-                    <Camera className="h-4 w-4" aria-hidden="true" />
-                    Capturar
-                  </>
-                )}
+                <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                Detener
               </button>
-            )}
+
+              {streamActive && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => void executeCapture("manual")}
+                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold shadow-sm transition disabled:opacity-50 ${
+                    autoCaptureEnabled
+                      ? "border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                      : "bg-indigo-600 text-white hover:bg-indigo-500"
+                  }`}
+                >
+                  {autoCaptureEnabled ? (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                      Capturar ya
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="h-4 w-4" aria-hidden="true" />
+                      Capturar
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

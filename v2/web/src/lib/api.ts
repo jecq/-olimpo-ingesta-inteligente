@@ -62,7 +62,8 @@ export async function requestPresign(
     mime_type: string;
     size_bytes: number;
     zone_id?: string;
-  }
+  },
+  signal?: AbortSignal
 ): Promise<{ job_id: string; upload_url: string; object_key: string; expires_in_seconds: number }> {
   const resp = await fetch(`${getApiBaseUrl()}/api/v2/intake/presign`, {
     method: "POST",
@@ -74,6 +75,7 @@ export async function requestPresign(
       channel: "WEB_PORTAL",
       zone_id: payload.zone_id || undefined,
     }),
+    signal,
   });
   if (!resp.ok) throw await parseError(resp);
   return (await resp.json()) as {
@@ -87,10 +89,25 @@ export async function requestPresign(
 export function uploadBinaryToR2WithProgress(
   uploadUrl: string,
   file: File,
-  onProgress: (percent: number) => void
+  onProgress: (percent: number) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Subida cancelada por el usuario.", "AbortError"));
+      return;
+    }
+
     const xhr = new XMLHttpRequest();
+    const handleAbort = () => {
+      xhr.abort();
+    };
+    const cleanup = () => {
+      signal?.removeEventListener("abort", handleAbort);
+    };
+
+    signal?.addEventListener("abort", handleAbort, { once: true });
+
     xhr.open("PUT", uploadUrl, true);
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
     xhr.upload.onprogress = (event) => {
@@ -99,6 +116,7 @@ export function uploadBinaryToR2WithProgress(
       }
     };
     xhr.onload = () => {
+      cleanup();
       if (xhr.status >= 200 && xhr.status < 300) {
         onProgress(100);
         resolve();
@@ -106,7 +124,14 @@ export function uploadBinaryToR2WithProgress(
         reject(new Error(`Fallo subiendo archivo directo a R2 (HTTP ${xhr.status}).`));
       }
     };
-    xhr.onerror = () => reject(new Error("Error de red subiendo archivo directo a Cloudflare R2."));
+    xhr.onerror = () => {
+      cleanup();
+      reject(new Error("Error de red subiendo archivo directo a Cloudflare R2."));
+    };
+    xhr.onabort = () => {
+      cleanup();
+      reject(new DOMException("Subida cancelada por el usuario.", "AbortError"));
+    };
     xhr.send(file);
   });
 }
@@ -119,7 +144,8 @@ export async function commitIntakeJob(
     object_key: string;
     asset_type: AssetType;
     zone_id?: string;
-  }
+  },
+  signal?: AbortSignal
 ): Promise<{ job_id: string; status: string; queue: string; idempotency_key: string }> {
   const resp = await fetch(`${getApiBaseUrl()}/api/v2/intake/commit`, {
     method: "POST",
@@ -128,6 +154,7 @@ export async function commitIntakeJob(
       "Idempotency-Key": idempotencyKey,
     }),
     body: JSON.stringify(payload),
+    signal,
   });
   if (!resp.ok) throw await parseError(resp);
   return (await resp.json()) as {
@@ -140,12 +167,14 @@ export async function commitIntakeJob(
 
 export async function getIntakeJobStatus(
   idToken: string,
-  jobId: string
+  jobId: string,
+  signal?: AbortSignal
 ): Promise<JobStatusResponse> {
   const resp = await fetch(
     `${getApiBaseUrl()}/api/v2/intake/jobs/${encodeURIComponent(jobId)}`,
     {
       headers: authHeaders(idToken),
+      signal,
     }
   );
   if (!resp.ok) throw await parseError(resp);

@@ -13,7 +13,10 @@ import {
   ImagePlus,
   Loader2,
   RefreshCw,
+  Send,
+  Square,
   UploadCloud,
+  X,
 } from "lucide-react";
 import { LiveCardAutoCapture } from "@/components/LiveCardAutoCapture";
 import {
@@ -30,19 +33,19 @@ const ASSET_OPTIONS: { value: AssetType; label: string; accept: string; hint: st
     value: "BUSINESS_CARD",
     label: "Tarjeta de Negocio (H / V / Cuadrada)",
     accept: "image/jpeg,image/png,image/webp",
-    hint: "Escáner automático en vivo + rectificación adaptativa sin deformar.",
+    hint: "Escáner en vivo con revisión previa + rectificación adaptativa.",
   },
   {
     value: "BROCHURE_FLYER",
     label: "Volante / Flyer / Carta",
     accept: "image/jpeg,image/png,image/webp",
-    hint: "Auto-captura preservando márgenes y bloques informativos.",
+    hint: "Captura preservando márgenes y bloques informativos.",
   },
   {
     value: "FREE_PHOTO",
     label: "Foto Libre (Vitrina / Producto / Local)",
     accept: "image/jpeg,image/png,image/webp",
-    hint: "Auto-captura sin homografía forzada; extrae comercio y SKUs.",
+    hint: "Captura sin homografía forzada; extrae comercio y SKUs.",
   },
   {
     value: "CATALOG_FILE",
@@ -53,6 +56,31 @@ const ASSET_OPTIONS: { value: AssetType; label: string; accept: string; hint: st
   },
 ];
 
+function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof DOMException && err.name === "AbortError") ||
+    (err instanceof Error && err.name === "AbortError")
+  );
+}
+
+function sleepWithAbort(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("Operación cancelada.", "AbortError"));
+      return;
+    }
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException("Operación cancelada.", "AbortError"));
+    };
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export default function UploadV2Page() {
   const router = useRouter();
   const [session, setSession] = useState<GoogleSession | null>(null);
@@ -61,6 +89,7 @@ export default function UploadV2Page() {
   const [assetType, setAssetType] = useState<AssetType>("BUSINESS_CARD");
   const [zoneId, setZoneId] = useState("LIM-SURCO");
   const [autoCaptureEnabled, setAutoCaptureEnabled] = useState(true);
+  const [shouldAutoStartScanner, setShouldAutoStartScanner] = useState(false);
   const [scannerRestartSignal, setScannerRestartSignal] = useState(0);
 
   const [file, setFile] = useState<File | null>(null);
@@ -72,9 +101,13 @@ export default function UploadV2Page() {
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [jobResult, setJobResult] = useState<JobStatusResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
 
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const runIdRef = useRef(0);
+
   const fileInputId = useId();
   const cameraInputId = useId();
   const zoneInputId = useId();
@@ -88,6 +121,12 @@ export default function UploadV2Page() {
     setSession(active);
     setAuthChecked(true);
   }, [router]);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -108,34 +147,49 @@ export default function UploadV2Page() {
     machineState === "COMMITTING" ||
     machineState === "PROCESSING_ASYNC";
 
-  const pollUntilComplete = useCallback(async (idToken: string, jobId: string): Promise<void> => {
-    const maxPolls = 45;
-    for (let i = 0; i < maxPolls; i++) {
-      const statusResp = await getIntakeJobStatus(idToken, jobId);
-      setJobResult(statusResp);
+  const isPendingConfirmation = Boolean(file) && machineState === "IDLE";
 
-      if (statusResp.status === "COMPLETED" || statusResp.status === "PENDING_LABS") {
-        setMachineState("READY_CARD");
-        return;
+  const pollUntilComplete = useCallback(
+    async (
+      idToken: string,
+      jobId: string,
+      signal: AbortSignal,
+      activeRunId: number
+    ): Promise<void> => {
+      const maxPolls = 45;
+      for (let i = 0; i < maxPolls; i++) {
+        if (signal.aborted || runIdRef.current !== activeRunId) return;
+
+        const statusResp = await getIntakeJobStatus(idToken, jobId, signal);
+        if (signal.aborted || runIdRef.current !== activeRunId) return;
+
+        setJobResult(statusResp);
+
+        if (statusResp.status === "COMPLETED" || statusResp.status === "PENDING_LABS") {
+          setMachineState("READY_CARD");
+          return;
+        }
+        if (
+          statusResp.status === "REJECTED_OUT_OF_SCOPE" ||
+          statusResp.status === "REJECTED_UNREADABLE" ||
+          statusResp.status === "REJECTED" ||
+          statusResp.status === "FAILED"
+        ) {
+          setMachineState("REJECTED_FEEDBACK");
+          setErrorMessage(
+            statusResp.rejection_reason ||
+              "El archivo fue rechazado en el triaje clínico. Intenta con otra captura."
+          );
+          return;
+        }
+        await sleepWithAbort(1500, signal);
       }
-      if (
-        statusResp.status === "REJECTED_OUT_OF_SCOPE" ||
-        statusResp.status === "REJECTED_UNREADABLE" ||
-        statusResp.status === "REJECTED" ||
-        statusResp.status === "FAILED"
-      ) {
-        setMachineState("REJECTED_FEEDBACK");
-        setErrorMessage(
-          statusResp.rejection_reason ||
-            "El archivo fue rechazado en el triaje clínico. Intenta con otra captura."
-        );
-        return;
-      }
-      await new Promise((r) => window.setTimeout(r, 1500));
-    }
-    setMachineState("REJECTED_FEEDBACK");
-    setErrorMessage("El worker sigue procesando. Consulta el estado luego desde tu CMS.");
-  }, []);
+      if (signal.aborted || runIdRef.current !== activeRunId) return;
+      setMachineState("REJECTED_FEEDBACK");
+      setErrorMessage("El worker sigue procesando. Consulta el estado luego desde tu CMS.");
+    },
+    []
+  );
 
   const processUpload = useCallback(
     async (targetFile: File, activeIdemKey: string) => {
@@ -145,37 +199,73 @@ export default function UploadV2Page() {
         return;
       }
 
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const currentRunId = runIdRef.current + 1;
+      runIdRef.current = currentRunId;
+
       setErrorMessage(null);
+      setInfoNotice(null);
       setJobResult(null);
       setUploadProgress(0);
 
       try {
         setMachineState("REQUESTING_PRESIGN");
-        const presign = await requestPresign(activeSession.idToken, {
-          asset_type: assetType,
-          mime_type: targetFile.type || "application/octet-stream",
-          size_bytes: targetFile.size,
-          zone_id: zoneId.trim() || undefined,
-        });
+        const presign = await requestPresign(
+          activeSession.idToken,
+          {
+            asset_type: assetType,
+            mime_type: targetFile.type || "application/octet-stream",
+            size_bytes: targetFile.size,
+            zone_id: zoneId.trim() || undefined,
+          },
+          controller.signal
+        );
+        if (controller.signal.aborted || runIdRef.current !== currentRunId) return;
 
         setMachineState("UPLOADING_R2");
-        await uploadBinaryToR2WithProgress(presign.upload_url, targetFile, setUploadProgress);
+        await uploadBinaryToR2WithProgress(
+          presign.upload_url,
+          targetFile,
+          setUploadProgress,
+          controller.signal
+        );
+        if (controller.signal.aborted || runIdRef.current !== currentRunId) return;
 
         setMachineState("COMMITTING");
-        const committed = await commitIntakeJob(activeSession.idToken, activeIdemKey, {
-          job_id: presign.job_id,
-          object_key: presign.object_key,
-          asset_type: assetType,
-          zone_id: zoneId.trim() || undefined,
-        });
+        const committed = await commitIntakeJob(
+          activeSession.idToken,
+          activeIdemKey,
+          {
+            job_id: presign.job_id,
+            object_key: presign.object_key,
+            asset_type: assetType,
+            zone_id: zoneId.trim() || undefined,
+          },
+          controller.signal
+        );
+        if (controller.signal.aborted || runIdRef.current !== currentRunId) return;
 
         setMachineState("PROCESSING_ASYNC");
-        await pollUntilComplete(activeSession.idToken, committed.job_id);
+        await pollUntilComplete(
+          activeSession.idToken,
+          committed.job_id,
+          controller.signal,
+          currentRunId
+        );
       } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted || runIdRef.current !== currentRunId) {
+          return;
+        }
         setMachineState("REJECTED_FEEDBACK");
         setErrorMessage(
           err instanceof Error ? err.message : "Error inesperado en el flujo de ingesta v2."
         );
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
       }
     },
     [assetType, pollUntilComplete, router, session, zoneId]
@@ -185,9 +275,9 @@ export default function UploadV2Page() {
     (nextFile: File | null | undefined, sourceLabel: string) => {
       if (!nextFile) return;
 
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      runIdRef.current += 1;
 
       const nextPreview = nextFile.type.startsWith("image/") ? URL.createObjectURL(nextFile) : null;
       const newKey = `web-${crypto.randomUUID()}`;
@@ -198,27 +288,32 @@ export default function UploadV2Page() {
       setIdempotencyKey(newKey);
       setJobResult(null);
       setErrorMessage(null);
+      setInfoNotice(null);
       setUploadProgress(0);
-
-      void processUpload(nextFile, newKey);
+      setMachineState("IDLE");
     },
-    [previewUrl, processUpload]
+    []
   );
 
-  const handleResetToScanner = useCallback(() => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
+  const handleResetToScanner = useCallback((autoOpenCamera: boolean, notice?: string) => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    runIdRef.current += 1;
+
     setFile(null);
     setPreviewUrl(null);
     setCaptureLabel(null);
     setJobResult(null);
     setErrorMessage(null);
+    setInfoNotice(notice ?? null);
     setUploadProgress(0);
     setMachineState("IDLE");
     setIdempotencyKey("");
-    setScannerRestartSignal((prev) => prev + 1);
-  }, [previewUrl]);
+    setShouldAutoStartScanner(autoOpenCamera);
+    if (autoOpenCamera) {
+      setScannerRestartSignal((prev) => prev + 1);
+    }
+  }, []);
 
   if (!authChecked) {
     return (
@@ -239,8 +334,8 @@ export default function UploadV2Page() {
         </span>
         <h1 className="text-2xl font-extrabold text-slate-900">Escanear Activo Comercial</h1>
         <p className="text-sm text-slate-600">
-          Encuadra con auto-captura automática (o usa galería/catálogo) y lo procesamos en el
-          pipeline v2.
+          Inicia el escáner cuando estés apuntando al activo, revisa la vista previa y confirma el
+          envío al pipeline v2.
         </p>
       </div>
 
@@ -272,6 +367,23 @@ export default function UploadV2Page() {
       />
 
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+        {infoNotice && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-semibold text-sky-900"
+          >
+            <span>{infoNotice}</span>
+            <button
+              type="button"
+              onClick={() => setInfoNotice(null)}
+              aria-label="Cerrar aviso"
+              className="rounded-lg p-1 text-sky-700 hover:bg-sky-100"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         <fieldset className="space-y-2">
           <legend className="text-xs font-bold uppercase tracking-wide text-slate-600">
             1. Tipo de Activo Comercial
@@ -296,14 +408,7 @@ export default function UploadV2Page() {
                     disabled={isBusy}
                     onChange={() => {
                       setAssetType(opt.value);
-                      if (opt.value !== "CATALOG_FILE") {
-                        handleResetToScanner();
-                      } else {
-                        setFile(null);
-                        setPreviewUrl(null);
-                        setMachineState("IDLE");
-                        setErrorMessage(null);
-                      }
+                      handleResetToScanner(false);
                     }}
                     className="mt-0.5 accent-indigo-600"
                   />
@@ -341,7 +446,7 @@ export default function UploadV2Page() {
           </p>
 
           {assetType === "CATALOG_FILE" ? (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <button
                 type="button"
                 disabled={isBusy}
@@ -349,17 +454,43 @@ export default function UploadV2Page() {
                 className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-emerald-400 bg-emerald-50/70 px-4 py-3 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
               >
                 <FileSpreadsheet className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                <span>Seleccionar Excel / CSV / PDF (se envía automáticamente)</span>
+                <span>
+                  {file ? "Cambiar archivo Excel / CSV / PDF" : "Seleccionar Excel / CSV / PDF"}
+                </span>
               </button>
               {file && (
-                <div className="flex items-center justify-between rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-700">
-                  <span className="inline-flex items-center gap-1.5 font-semibold truncate">
-                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                    {file.name}
-                  </span>
-                  <span className="shrink-0 text-[11px] text-slate-500">
-                    {(file.size / 1024).toFixed(1)} KB
-                  </span>
+                <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <div className="flex items-center justify-between text-xs text-slate-700">
+                    <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                      <FileSpreadsheet className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                      {file.name}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-slate-500">
+                      {(file.size / 1024).toFixed(1)} KB
+                    </span>
+                  </div>
+                  {isPendingConfirmation && (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void processUpload(file, idempotencyKey || `web-${crypto.randomUUID()}`)
+                        }
+                        className="inline-flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow hover:bg-emerald-700"
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                        Enviar catálogo a procesar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleResetToScanner(false)}
+                        className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                        Cancelar
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -369,6 +500,7 @@ export default function UploadV2Page() {
               autoCaptureEnabled={autoCaptureEnabled}
               onToggleAutoCapture={setAutoCaptureEnabled}
               disabled={isBusy}
+              autoStart={shouldAutoStartScanner}
               restartSignal={scannerRestartSignal}
               onCaptureFile={(capturedFile, mode) =>
                 handleCapturedOrSelectedFile(
@@ -385,23 +517,89 @@ export default function UploadV2Page() {
                 <img
                   src={previewUrl}
                   alt="Vista previa del activo capturado"
-                  className="mx-auto max-h-64 w-auto rounded-xl object-contain"
+                  className="mx-auto max-h-72 w-auto rounded-xl object-contain"
                 />
               )}
+
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-bold text-emerald-300">
                   <ImagePlus className="h-4 w-4" aria-hidden="true" />
                   {captureLabel || file.name} · {(file.size / 1024).toFixed(0)} KB
                 </span>
+                {isPendingConfirmation && (
+                  <span className="rounded-full bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-200">
+                    Pendiente de confirmación
+                  </span>
+                )}
+              </div>
+
+              {isPendingConfirmation ? (
+                <div className="space-y-2.5 pt-1">
+                  <p className="text-xs text-slate-300">
+                    ¿La imagen se ve nítida y completa? Confirma para enviarla al motor v2 o repite
+                    la foto.
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void processUpload(file, idempotencyKey || `web-${crypto.randomUUID()}`)
+                      }
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-extrabold text-slate-950 shadow hover:bg-emerald-400"
+                    >
+                      <Send className="h-4 w-4" aria-hidden="true" />
+                      Enviar a procesar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleResetToScanner(true)}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-slate-900 hover:bg-slate-100"
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      Repetir foto
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleResetToScanner(false)}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nativeCameraInputRef.current?.click()}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                    >
+                      <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                      Cámara nativa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20"
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      Otra de galería
+                    </button>
+                  </div>
+                </div>
+              ) : (
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    disabled={isBusy}
-                    onClick={handleResetToScanner}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100 disabled:opacity-50"
+                    onClick={() =>
+                      handleResetToScanner(
+                        true,
+                        isBusy ? "Proceso detenido. Tu sesión Google sigue activa." : undefined
+                      )
+                    }
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-slate-100"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    Reactivar escáner
+                    {isBusy ? "Detener y repetir" : "Escanear otra"}
                   </button>
                   <button
                     type="button"
@@ -422,7 +620,7 @@ export default function UploadV2Page() {
                     Otra de galería
                   </button>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>
@@ -431,7 +629,7 @@ export default function UploadV2Page() {
           <div
             role="status"
             aria-live="polite"
-            className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-2 text-xs"
+            className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 space-y-3 text-xs"
           >
             <div className="flex items-center justify-between font-bold text-indigo-950">
               <span className="inline-flex items-center gap-1.5">
@@ -450,6 +648,21 @@ export default function UploadV2Page() {
               <p className="font-mono text-[11px] text-slate-600">
                 Idempotency-Key: {idempotencyKey}
               </p>
+            )}
+            {isBusy && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleResetToScanner(
+                    false,
+                    "Proceso detenido y reiniciado. Tu sesión Google sigue activa."
+                  )
+                }
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-rose-700"
+              >
+                <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                Detener y cancelar proceso
+              </button>
             )}
           </div>
         )}
@@ -472,15 +685,27 @@ export default function UploadV2Page() {
         )}
 
         {machineState === "REJECTED_FEEDBACK" && file && (
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={() => void processUpload(file, idempotencyKey || `web-${crypto.randomUUID()}`)}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <UploadCloud className="h-4 w-4" aria-hidden="true" />
-            Reintentar envío con mismo Idempotency-Key
-          </button>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() =>
+                void processUpload(file, idempotencyKey || `web-${crypto.randomUUID()}`)
+              }
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
+            >
+              <UploadCloud className="h-4 w-4" aria-hidden="true" />
+              Reintentar envío
+            </button>
+            <button
+              type="button"
+              onClick={() => handleResetToScanner(false)}
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Nueva captura
+            </button>
+          </div>
         )}
 
         {machineState === "READY_CARD" && jobResult && (
@@ -512,6 +737,14 @@ export default function UploadV2Page() {
               >
                 Abrir en CMS Dueño
               </Link>
+              <button
+                type="button"
+                onClick={() => handleResetToScanner(false)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-4 py-2 font-bold text-emerald-900 hover:bg-emerald-100"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Escanear otra tarjeta
+              </button>
             </div>
           </div>
         )}
