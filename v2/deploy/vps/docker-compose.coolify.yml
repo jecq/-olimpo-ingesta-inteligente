@@ -1,0 +1,174 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - 'exec redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      TZ: America/Lima
+    volumes:
+      - ingesta_v2_redis_data:/data
+    networks:
+      - ingesta-internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 320m
+    cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  api-v2:
+    build:
+      context: ../../..
+      dockerfile: v2/api/Dockerfile
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      TZ: America/Lima
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
+      ALLOW_DEMO_FALLBACK: ${ALLOW_DEMO_FALLBACK:-false}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+      GOOGLE_JWKS_URL: ${GOOGLE_JWKS_URL:-https://www.googleapis.com/oauth2/v3/certs}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:?R2_ENDPOINT_URL is required}
+      R2_BUCKET_PRIVATE: ${R2_BUCKET_PRIVATE:-olimpo-v2-private}
+      R2_BUCKET_PUBLIC: ${R2_BUCKET_PUBLIC:-olimpo-v2-public}
+      R2_PUBLIC_DOMAIN: ${R2_PUBLIC_DOMAIN:-media.olimpoenterprise.space}
+      CULQI_WEBHOOK_SECRET: ${CULQI_WEBHOOK_SECRET:?CULQI_WEBHOOK_SECRET is required}
+      OLIMPO_ENVELOPE_HMAC_SECRET: ${OLIMPO_ENVELOPE_HMAC_SECRET:?OLIMPO_ENVELOPE_HMAC_SECRET is required}
+      SMART_CARD_PUBLIC_BASE_URL: ${SMART_CARD_PUBLIC_BASE_URL:-https://tarjeta.olimpoenterprise.space}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://tarjeta.olimpoenterprise.space}
+      RUN_MIGRATIONS_ON_START: ${RUN_MIGRATIONS_ON_START:-false}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - coolify
+      - ingesta-internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+    cpus: "1.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  worker:
+    build:
+      context: ../../..
+      dockerfile: v2/worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      TZ: America/Lima
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
+      ALLOW_DEMO_FALLBACK: ${ALLOW_DEMO_FALLBACK:-false}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
+      GOOGLE_JWKS_URL: ${GOOGLE_JWKS_URL:-https://www.googleapis.com/oauth2/v3/certs}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:?R2_ENDPOINT_URL is required}
+      R2_BUCKET_PRIVATE: ${R2_BUCKET_PRIVATE:-olimpo-v2-private}
+      R2_BUCKET_PUBLIC: ${R2_BUCKET_PUBLIC:-olimpo-v2-public}
+      R2_PUBLIC_DOMAIN: ${R2_PUBLIC_DOMAIN:-media.olimpoenterprise.space}
+      CULQI_WEBHOOK_SECRET: ${CULQI_WEBHOOK_SECRET:?CULQI_WEBHOOK_SECRET is required}
+      OLIMPO_ENVELOPE_HMAC_SECRET: ${OLIMPO_ENVELOPE_HMAC_SECRET:?OLIMPO_ENVELOPE_HMAC_SECRET is required}
+      SMART_CARD_PUBLIC_BASE_URL: ${SMART_CARD_PUBLIC_BASE_URL:-https://tarjeta.olimpoenterprise.space}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-https://tarjeta.olimpoenterprise.space}
+      WORKER_MODE: worker
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-2}
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - ingesta-internal
+      - egress
+    mem_limit: 1536m
+    cpus: "2.0"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  beat:
+    build:
+      context: ../../..
+      dockerfile: v2/worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      TZ: America/Lima
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
+      ALLOW_DEMO_FALLBACK: ${ALLOW_DEMO_FALLBACK:-false}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
+      R2_ENDPOINT_URL: ${R2_ENDPOINT_URL:?R2_ENDPOINT_URL is required}
+      R2_BUCKET_PRIVATE: ${R2_BUCKET_PRIVATE:-olimpo-v2-private}
+      R2_BUCKET_PUBLIC: ${R2_BUCKET_PUBLIC:-olimpo-v2-public}
+      R2_PUBLIC_DOMAIN: ${R2_PUBLIC_DOMAIN:-media.olimpoenterprise.space}
+      CULQI_WEBHOOK_SECRET: ${CULQI_WEBHOOK_SECRET:?CULQI_WEBHOOK_SECRET is required}
+      OLIMPO_ENVELOPE_HMAC_SECRET: ${OLIMPO_ENVELOPE_HMAC_SECRET:?OLIMPO_ENVELOPE_HMAC_SECRET is required}
+      SMART_CARD_PUBLIC_BASE_URL: ${SMART_CARD_PUBLIC_BASE_URL:-https://tarjeta.olimpoenterprise.space}
+      WORKER_MODE: beat
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - ingesta-internal
+      - egress
+    mem_limit: 256m
+    cpus: "0.5"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  ingesta_v2_redis_data:
+
+networks:
+  coolify:
+    external: true
+  ingesta-internal:
+    driver: bridge
+    internal: true
+  egress:
+    driver: bridge
