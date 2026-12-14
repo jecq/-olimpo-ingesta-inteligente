@@ -364,7 +364,7 @@ def execute_intake_job(
         location_label=triage.location_label,
         lat=lat,
         lng=lng,
-        social_channels=triage.social_channels,
+        social_channels=triage.social_channels_dict(),
         items_payload=items_payload,
         audit=audit,
         visibility="PUBLIC_PUBLISHED",

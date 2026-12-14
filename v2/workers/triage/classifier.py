@@ -41,6 +41,24 @@ class TriageItemCandidate(BaseModel):
     bbox: list[int] | None = None
 
 
+class SocialChannelsExtracted(BaseModel):
+    """Canales sociales/web explícitos detectados (sin dict abierto por compatibilidad Gemini)."""
+
+    facebook: str | None = None
+    instagram: str | None = None
+    tiktok: str | None = None
+    website: str | None = None
+    email: str | None = None
+
+    def to_clean_dict(self) -> dict[str, str] | None:
+        cleaned = {
+            k: v.strip()
+            for k, v in self.model_dump(exclude_none=True).items()
+            if isinstance(v, str) and v.strip()
+        }
+        return cleaned or None
+
+
 class TriageExtractionResult(BaseModel):
     """Salida estructurada estricta del clasificador de triaje Gemini v2."""
 
@@ -58,9 +76,14 @@ class TriageExtractionResult(BaseModel):
     whatsapp_e164: str | None = None
     ruc: str | None = None
     location_label: str | None = None
-    social_channels: dict[str, str] | None = None
+    social_channels: SocialChannelsExtracted | None = None
     audit_evidence: AuditEvidenceFlags = Field(default_factory=AuditEvidenceFlags)
     items: list[TriageItemCandidate] = Field(default_factory=list)
+
+    def social_channels_dict(self) -> dict[str, str] | None:
+        if self.social_channels is None:
+            return None
+        return self.social_channels.to_clean_dict()
 
 
 class TriageClassifierProtocol(Protocol):
