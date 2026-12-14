@@ -9,7 +9,7 @@ import '../../domain/models/offline_capture_item.dart';
 class OfflineQueueDb {
   static const String _dbName = 'olimpo_campo_queue.db';
   static const String _tableName = 'offline_captures';
-  static const int _dbVersion = 1;
+  static const int _dbVersion = 2;
 
   Database? _database;
 
@@ -27,6 +27,8 @@ class OfflineQueueDb {
             image_path TEXT NOT NULL,
             seller_id TEXT NOT NULL,
             zone TEXT NOT NULL,
+            asset_type TEXT NOT NULL DEFAULT 'BUSINESS_CARD',
+            idempotency_key TEXT NOT NULL DEFAULT '',
             lat REAL,
             lng REAL,
             status TEXT NOT NULL,
@@ -41,6 +43,16 @@ class OfflineQueueDb {
         await db.execute(
           'CREATE INDEX idx_offline_captures_status ON $_tableName (status, created_at)',
         );
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            "ALTER TABLE $_tableName ADD COLUMN asset_type TEXT NOT NULL DEFAULT 'BUSINESS_CARD'",
+          );
+          await db.execute(
+            "ALTER TABLE $_tableName ADD COLUMN idempotency_key TEXT NOT NULL DEFAULT ''",
+          );
+        }
       },
     );
     return _database!;

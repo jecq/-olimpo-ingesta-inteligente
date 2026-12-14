@@ -25,6 +25,8 @@ class OfflineCaptureItem {
     required this.status,
     required this.retryCount,
     required this.createdAt,
+    this.assetType = 'BUSINESS_CARD',
+    this.idempotencyKey = '',
     this.lat,
     this.lng,
     this.ingestionId,
@@ -37,6 +39,8 @@ class OfflineCaptureItem {
   final String imagePath;
   final String sellerId;
   final String zone;
+  final String assetType;
+  final String idempotencyKey;
   final double? lat;
   final double? lng;
   final OfflineCaptureStatus status;
@@ -61,6 +65,8 @@ class OfflineCaptureItem {
       imagePath: imagePath,
       sellerId: sellerId,
       zone: zone,
+      assetType: assetType,
+      idempotencyKey: idempotencyKey,
       lat: lat,
       lng: lng,
       status: status ?? this.status,
@@ -78,6 +84,8 @@ class OfflineCaptureItem {
         'image_path': imagePath,
         'seller_id': sellerId,
         'zone': zone,
+        'asset_type': assetType,
+        'idempotency_key': idempotencyKey,
         'lat': lat,
         'lng': lng,
         'status': status.dbValue,
@@ -95,12 +103,15 @@ class OfflineCaptureItem {
       imagePath: map['image_path'] as String,
       sellerId: (map['seller_id'] as String?) ?? '',
       zone: (map['zone'] as String?) ?? '',
+      assetType: (map['asset_type'] as String?) ?? 'BUSINESS_CARD',
+      idempotencyKey: (map['idempotency_key'] as String?) ?? '',
       lat: (map['lat'] as num?)?.toDouble(),
       lng: (map['lng'] as num?)?.toDouble(),
-      status: OfflineCaptureStatusX.fromDb((map['status'] as String?) ?? 'pending'),
-      retryCount: (map['retry_count'] as int?) ?? 0,
+      status: OfflineCaptureStatusX.fromDb(
+          (map['status'] as String?) ?? 'pending'),
+      retryCount: (map['retry_count'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.tryParse((map['created_at'] as String?) ?? '') ??
-          DateTime.now(),
+          DateTime.now().toUtc(),
       ingestionId: map['ingestion_id'] as String?,
       commercialName: map['commercial_name'] as String?,
       targetSaas: map['target_saas'] as String?,

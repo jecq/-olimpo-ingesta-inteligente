@@ -1,0 +1,56 @@
+name: Flutter App Campo CI & APK
+
+on:
+  push:
+    branches:
+      - v2-ecosystem
+    paths:
+      - "03-app-campo-flutter/**"
+      - ".github/workflows/flutter-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  flutter-test-and-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 03-app-campo-flutter
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run unit tests
+        run: flutter test -r expanded
+
+      - name: Build Debug APK
+        run: |
+          flutter build apk --debug \
+            --dart-define=API_BASE_URL=https://api-v2.olimpoenterprise.space \
+            --dart-define=WEB_BASE_URL=https://tarjeta.olimpoenterprise.space
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: olimpo-campo-v2-debug-apk
+          path: 03-app-campo-flutter/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14

@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/app_config.dart';
 import '../../../../data/repositories/field_capture_repository.dart';
 import '../../../../data/services/frame_stability_analyzer.dart';
+import '../../../../data/services/ingesta_api_service.dart';
 import '../../../../domain/models/card_ingestion_result.dart';
 
 enum CameraCapturePhase {
@@ -54,6 +55,14 @@ class AutoCaptureViewModel extends ChangeNotifier {
 
   String _zone = AppConfig.defaultZone;
   String get zone => _zone;
+
+  String _assetType = 'BUSINESS_CARD';
+  String get assetType => _assetType;
+
+  void setAssetType(String nextType) {
+    _assetType = nextType;
+    _safeNotify();
+  }
 
   double? _lat;
   double? get lat => _lat;
@@ -326,25 +335,34 @@ class AutoCaptureViewModel extends ChangeNotifier {
 
   Future<void> _submitImageFile(File file) async {
     _phase = CameraCapturePhase.uploading;
-    _statusMessage = 'Enviando a 01-ingesta-api (o guardando en cola offline)...';
+    _statusMessage =
+        'Subiendo directo a R2 y procesando en Olimpo v2 (o guardando offline)...';
+    _errorMessage = null;
     _lastProvisionPreview = null;
     _safeNotify();
 
-    final outcome = await _repository.submitOrQueueCapture(
-      rawImageFile: file,
-      sellerId: _sellerId,
-      zone: _zone,
-      lat: _lat,
-      lng: _lng,
-    );
+    try {
+      final outcome = await _repository.submitOrQueueCapture(
+        rawImageFile: file,
+        sellerId: _sellerId,
+        zone: _zone,
+        assetType: _assetType,
+        lat: _lat,
+        lng: _lng,
+      );
 
-    if (outcome.queuedOffline) {
+      if (outcome.queuedOffline) {
+        _lastIngestionResult = null;
+        _statusMessage = outcome.infoMessage;
+      } else {
+        _lastIngestionResult = outcome.ingestionResult;
+        _statusMessage =
+            'Tarjeta ingerida en ${outcome.ingestionResult?.targetSaas ?? 'eOlimpo'}.';
+      }
+    } on IngestaApiException catch (e) {
       _lastIngestionResult = null;
-      _statusMessage = outcome.infoMessage;
-    } else {
-      _lastIngestionResult = outcome.ingestionResult;
-      _statusMessage =
-          'Tarjeta ingerida en ${outcome.ingestionResult?.targetSaas ?? 'eOlimpo'}.';
+      _statusMessage = null;
+      _errorMessage = e.message;
     }
     _safeNotify();
   }

@@ -87,39 +87,72 @@ class _AutoCaptureScreenState extends State<AutoCaptureScreen> {
 
         return Column(
           children: [
-            // Barra superior: Toggle Auto-captura / Captura manual + ML Kit
+            // Barra superior: Toggle Auto-captura / Captura manual + Escáner ML Kit
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               color: Colors.indigo.shade50,
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(
-                        vm.autoCaptureEnabled
-                            ? 'Auto-captura activa'
-                            : 'Captura manual',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(
+                            vm.autoCaptureEnabled
+                                ? 'Auto-captura activa'
+                                : 'Captura manual',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          subtitle: Text(
+                            vm.autoCaptureEnabled
+                                ? 'Dispara sola al estabilizar'
+                                : 'Usa el obturador manual',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                          value: vm.autoCaptureEnabled,
+                          onChanged:
+                              vm.isBusy ? null : vm.setAutoCaptureEnabled,
                         ),
                       ),
-                      subtitle: Text(
-                        vm.autoCaptureEnabled
-                            ? 'Dispara sola al estabilizar'
-                            : 'Usa el obturador manual',
-                        style: const TextStyle(fontSize: 11),
+                      FilledButton.icon(
+                        onPressed:
+                            vm.isBusy ? null : vm.captureWithMlKitScanner,
+                        icon: const Icon(
+                          Icons.document_scanner_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('ML Kit 4B'),
                       ),
-                      value: vm.autoCaptureEnabled,
-                      onChanged: vm.isBusy ? null : vm.setAutoCaptureEnabled,
-                    ),
+                    ],
                   ),
-                  FilledButton.tonalIcon(
-                    onPressed: vm.isBusy ? null : vm.captureWithMlKitScanner,
-                    icon: const Icon(Icons.document_scanner_outlined, size: 18),
-                    label: const Text('ML Kit'),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      for (final entry in const [
+                        ('BUSINESS_CARD', 'Tarjeta'),
+                        ('BROCHURE_FLYER', 'Flyer'),
+                        ('FREE_PHOTO', 'Foto libre'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(
+                              entry.$2,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            selected: vm.assetType == entry.$1,
+                            onSelected: vm.isBusy
+                                ? null
+                                : (_) => vm.setAssetType(entry.$1),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),

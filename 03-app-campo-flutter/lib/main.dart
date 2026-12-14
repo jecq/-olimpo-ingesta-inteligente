@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/app_config.dart';
 import 'data/repositories/field_capture_repository.dart';
 import 'data/services/connectivity_service.dart';
+import 'data/services/google_auth_service.dart';
 import 'data/services/ingesta_api_service.dart';
 import 'data/services/offline_queue_db.dart';
 import 'ui/features/capture/view_models/auto_capture_view_model.dart';
@@ -10,8 +12,11 @@ import 'ui/features/capture/views/auto_capture_screen.dart';
 import 'ui/features/queue/view_models/offline_queue_view_model.dart';
 import 'ui/features/queue/views/offline_queue_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
   runApp(const OlimpoCampoApp());
 }
 
@@ -41,6 +46,7 @@ class _CampoShellPage extends StatefulWidget {
 
 class _CampoShellPageState extends State<_CampoShellPage> {
   late final IngestaApiService _apiService;
+  late final GoogleAuthService _authService;
   late final FieldCaptureRepository _repository;
   late final AutoCaptureViewModel _captureViewModel;
   late final OfflineQueueViewModel _queueViewModel;
@@ -51,14 +57,19 @@ class _CampoShellPageState extends State<_CampoShellPage> {
   void initState() {
     super.initState();
     _apiService = IngestaApiService();
+    _authService = GoogleAuthService();
     _repository = FieldCaptureRepository(
       apiService: _apiService,
       queueDb: OfflineQueueDb(),
       connectivityService: ConnectivityService(),
+      authService: _authService,
     );
     _captureViewModel = AutoCaptureViewModel(repository: _repository);
     _queueViewModel = OfflineQueueViewModel(repository: _repository);
     _queueViewModel.initialize();
+    _authService.getValidIdToken().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -140,6 +151,25 @@ class _CampoShellPageState extends State<_CampoShellPage> {
               ],
             ),
             actions: [
+              IconButton(
+                tooltip: _authService.isSignedIn
+                    ? 'Sesión Google: ${_authService.currentEmail ?? 'Activa'}'
+                    : 'Iniciar sesión con Google',
+                onPressed: () async {
+                  if (_authService.isSignedIn) {
+                    await _authService.signOut();
+                  } else {
+                    await _authService.signIn();
+                  }
+                  if (mounted) setState(() {});
+                },
+                icon: Icon(
+                  _authService.isSignedIn
+                      ? Icons.verified_user
+                      : Icons.login,
+                  color: _authService.isSignedIn ? Colors.green : null,
+                ),
+              ),
               IconButton(
                 tooltip: 'Configurar vendedor y zona',
                 onPressed: _openMetadataDialog,

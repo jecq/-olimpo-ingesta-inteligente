@@ -1,8 +1,11 @@
 import 'dart:io';
 
+import 'package:uuid/uuid.dart';
+
 import '../../domain/models/card_ingestion_result.dart';
 import '../../domain/models/offline_capture_item.dart';
 import '../services/connectivity_service.dart';
+import '../services/google_auth_service.dart';
 import '../services/ingesta_api_service.dart';
 import '../services/offline_queue_db.dart';
 
@@ -30,21 +33,26 @@ class SyncBatchSummary {
   final int failedCount;
 }
 
-/// Repositorio offline-first: intenta enviar a `01-ingesta-api` si hay red;
-/// si el vendedor está sin cobertura (ej. sótano/galería) o falla el enlace,
-/// guarda de forma segura en SQLite y sincroniza al recuperar conexión.
+/// Repositorio offline-first conectado a `OLIMPO-INGESTA-V2`:
+/// si hay red y sesión Google, sube directo a R2 (`presign -> PUT -> commit -> poll`);
+/// si no hay cobertura (sótano/galería) o falla la red, persiste en SQLite con
+/// su `Idempotency-Key` fijo para sincronizar al recuperar conexión.
 class FieldCaptureRepository {
   FieldCaptureRepository({
     required IngestaApiService apiService,
     required OfflineQueueDb queueDb,
     required ConnectivityService connectivityService,
+    required GoogleAuthService authService,
   })  : _apiService = apiService,
         _queueDb = queueDb,
-        _connectivityService = connectivityService;
+        _connectivityService = connectivityService,
+        _authService = authService;
 
   final IngestaApiService _apiService;
   final OfflineQueueDb _queueDb;
   final ConnectivityService _connectivityService;
+  final GoogleAuthService _authService;
+  final Uuid _uuid = const Uuid();
 
   Stream<bool> get onOnlineChanged => _connectivityService.onOnlineChanged;
 
@@ -60,16 +68,21 @@ class FieldCaptureRepository {
     required File rawImageFile,
     required String sellerId,
     required String zone,
+    String assetType = 'BUSINESS_CARD',
     double? lat,
     double? lng,
   }) async {
     final captureId = 'cap_${DateTime.now().microsecondsSinceEpoch}';
-    final persistedPath = await _queueDb.persistImageFile(rawImageFile, captureId);
+    final idempotencyKey = 'mob-${_uuid.v4()}';
+    final persistedPath =
+        await _queueDb.persistImageFile(rawImageFile, captureId);
     final baseItem = OfflineCaptureItem(
       id: captureId,
       imagePath: persistedPath,
       sellerId: sellerId,
       zone: zone,
+      assetType: assetType,
+      idempotencyKey: idempotencyKey,
       lat: lat,
       lng: lng,
       status: OfflineCaptureStatus.pending,
@@ -84,15 +97,28 @@ class FieldCaptureRepository {
         queuedOffline: true,
         queueItem: baseItem,
         infoMessage:
-            'Sin conexión detectada. Tarjeta guardada en cola local y se enviará al recuperar red.',
+            'Sin conexión detectada. Captura guardada en cola local y se enviará al recuperar red.',
+      );
+    }
+
+    final idToken = await _authService.getValidIdToken();
+    if (idToken == null || idToken.isEmpty) {
+      await _queueDb.upsert(baseItem);
+      return CaptureSubmissionOutcome(
+        queuedOffline: true,
+        queueItem: baseItem,
+        infoMessage:
+            'Inicia sesión con Google para sincronizar. Captura guardada en cola local.',
       );
     }
 
     try {
-      final result = await _apiService.ingestCard(
+      final result = await _apiService.ingestAssetV2(
         imageFile: File(persistedPath),
-        sellerId: sellerId,
-        zone: zone,
+        assetType: assetType,
+        idempotencyKey: idempotencyKey,
+        idToken: idToken,
+        zoneId: zone,
         lat: lat,
         lng: lng,
       );
@@ -109,6 +135,28 @@ class FieldCaptureRepository {
         queueItem: syncedItem,
         ingestionResult: result,
       );
+    } on IngestaApiException catch (error) {
+      if (error.isPermanentRejection) {
+        final rejectedItem = baseItem.copyWith(
+          status: OfflineCaptureStatus.failed,
+          retryCount: 1,
+          lastError: error.message,
+        );
+        await _queueDb.upsert(rejectedItem);
+        rethrow;
+      }
+      final queuedOnError = baseItem.copyWith(
+        status: OfflineCaptureStatus.pending,
+        retryCount: 1,
+        lastError: error.toString(),
+      );
+      await _queueDb.upsert(queuedOnError);
+      return CaptureSubmissionOutcome(
+        queuedOffline: true,
+        queueItem: queuedOnError,
+        infoMessage:
+            'No se pudo contactar a API v2. La captura quedó en cola offline para reintento automático.',
+      );
     } catch (error) {
       final queuedOnError = baseItem.copyWith(
         status: OfflineCaptureStatus.pending,
@@ -120,7 +168,7 @@ class FieldCaptureRepository {
         queuedOffline: true,
         queueItem: queuedOnError,
         infoMessage:
-            'No se pudo contactar a 01-ingesta-api. La captura quedó en cola offline para reintento automático.',
+            'Error de red temporal. La captura quedó en cola offline para reintento automático.',
       );
     }
   }
@@ -129,6 +177,11 @@ class FieldCaptureRepository {
   Future<SyncBatchSummary> syncPendingQueue() async {
     final online = await _connectivityService.isOnline();
     if (!online) {
+      return const SyncBatchSummary(syncedCount: 0, failedCount: 0);
+    }
+
+    final idToken = await _authService.getValidIdToken();
+    if (idToken == null || idToken.isEmpty) {
       return const SyncBatchSummary(syncedCount: 0, failedCount: 0);
     }
 
@@ -153,11 +206,17 @@ class FieldCaptureRepository {
         item.copyWith(status: OfflineCaptureStatus.syncing, clearError: true),
       );
 
+      final idemKey = item.idempotencyKey.isNotEmpty
+          ? item.idempotencyKey
+          : 'mob-${item.id}';
+
       try {
-        final result = await _apiService.ingestCard(
+        final result = await _apiService.ingestAssetV2(
           imageFile: file,
-          sellerId: item.sellerId,
-          zone: item.zone,
+          assetType: item.assetType,
+          idempotencyKey: idemKey,
+          idToken: idToken,
+          zoneId: item.zone,
           lat: item.lat,
           lng: item.lng,
         );
@@ -189,9 +248,19 @@ class FieldCaptureRepository {
   Future<ProvisionPreviewResult> fetchProvisionPreview({
     required String ingestionId,
     String selectedQuoteMode = 'integral',
-  }) {
+  }) async {
+    final idToken = await _authService.getValidIdToken(
+      interactiveIfMissing: true,
+    );
+    if (idToken == null || idToken.isEmpty) {
+      throw const IngestaApiException(
+        'Inicia sesión con Google para consultar el detalle v2.',
+        statusCode: 401,
+      );
+    }
     return _apiService.fetchProvisionPreview(
       ingestionId: ingestionId,
+      idToken: idToken,
       selectedQuoteMode: selectedQuoteMode,
     );
   }
