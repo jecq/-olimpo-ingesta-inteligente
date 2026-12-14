@@ -339,13 +339,18 @@ class _AutoCaptureScreenState extends State<AutoCaptureScreen> {
                       label: const Text('Galería'),
                     ),
                     FilledButton.icon(
+                      onPressed: vm.isBusy ? null : vm.captureWithMlKitScanner,
+                      icon: const Icon(Icons.document_scanner),
+                      label: const Text('Escanear (ML Kit)'),
+                    ),
+                    IconButton.outlined(
+                      tooltip: vm.autoCaptureEnabled
+                          ? 'Capturar ya con cámara'
+                          : 'Capturar manual',
                       onPressed: (!isReady || vm.isBusy)
                           ? null
                           : () => vm.captureFromLiveCamera(isAuto: false),
-                      icon: const Icon(Icons.camera),
-                      label: Text(
-                        vm.autoCaptureEnabled ? 'Capturar ya' : 'Capturar',
-                      ),
+                      icon: const Icon(Icons.camera_alt_outlined),
                     ),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,

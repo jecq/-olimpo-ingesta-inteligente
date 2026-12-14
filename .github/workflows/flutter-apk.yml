@@ -48,11 +48,22 @@ jobs:
             flutter create . --platforms=android --org com.eolimpo --project-name olimpo_app_campo
           fi
 
+      - name: Restore fixed debug keystore
+        if: ${{ env.HAS_KEYSTORE != '' }}
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          printf '%s' "$HAS_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+
       - name: Build Debug APK
+        env:
+          GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
         run: |
           flutter build apk --debug \
             --dart-define=API_BASE_URL=https://api-v2.olimpoenterprise.space \
-            --dart-define=WEB_BASE_URL=https://tarjeta.olimpoenterprise.space
+            --dart-define=WEB_BASE_URL=https://tarjeta.olimpoenterprise.space \
+            --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
