@@ -52,6 +52,32 @@ class _CampoShellPageState extends State<_CampoShellPage> {
   late final OfflineQueueViewModel _queueViewModel;
 
   int _selectedIndex = 0;
+  bool _signingIn = false;
+  String? _authError;
+
+  Future<void> _handleGoogleSignIn() async {
+    setState(() {
+      _signingIn = true;
+      _authError = null;
+    });
+    try {
+      final token = await _authService.signIn();
+      if (token == null || token.isEmpty) {
+        setState(() {
+          _authError =
+              'Google no devolvió idToken (verifica que GOOGLE_SERVER_CLIENT_ID y la cuenta de prueba estén activos).';
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _authError = 'Error al iniciar sesión con Google: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _signingIn = false);
+      }
+    }
+  }
 
   @override
   void initState() {
@@ -218,14 +244,42 @@ class _CampoShellPageState extends State<_CampoShellPage> {
                               width: double.infinity,
                               height: 48,
                               child: FilledButton.icon(
-                                onPressed: () async {
-                                  await _authService.signIn();
-                                  if (mounted) setState(() {});
-                                },
-                                icon: const Icon(Icons.login),
-                                label: const Text('Iniciar sesión con Google'),
+                                onPressed: _signingIn ? null : _handleGoogleSignIn,
+                                icon: _signingIn
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(Icons.login),
+                                label: Text(
+                                  _signingIn
+                                      ? 'Conectando con Google...'
+                                      : 'Iniciar sesión con Google',
+                                ),
                               ),
                             ),
+                            if (_authError != null) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.shade50,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: SelectableText(
+                                  _authError!,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.red.shade800,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),

@@ -64,6 +64,7 @@ jobs:
             --dart-define=API_BASE_URL=https://api-v2.olimpoenterprise.space \
             --dart-define=WEB_BASE_URL=https://tarjeta.olimpoenterprise.space \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID"
+          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-debug.apk | grep -E "SHA1|SHA256"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
