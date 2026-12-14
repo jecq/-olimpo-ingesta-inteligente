@@ -83,6 +83,9 @@ void main() {
       calls.add('${request.method} ${request.url.path}');
       if (request.url.path == '/api/v2/intake/presign') {
         expect(request.headers['authorization'], 'Bearer test-google-jwt');
+        final presignBody = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(presignBody['size_bytes'], 64);
+        expect(presignBody['channel'], 'FIELD_APP');
         return http.Response(
           jsonEncode({
             'job_id': 'job-v2-001',

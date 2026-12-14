@@ -103,7 +103,8 @@ class IngestaApiService {
           body: jsonEncode({
             'asset_type': assetType,
             'mime_type': mimeType,
-            'file_size_bytes': size,
+            'size_bytes': size,
+            'channel': 'FIELD_APP',
           }),
         )
         .timeout(const Duration(seconds: 15));
