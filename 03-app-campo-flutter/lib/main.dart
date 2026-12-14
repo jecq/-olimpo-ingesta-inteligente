@@ -102,9 +102,9 @@ class _CampoShellPageState extends State<_CampoShellPage> {
               decoration: const InputDecoration(labelText: 'Zona / Galería'),
             ),
             const SizedBox(height: 12),
-            Text(
+            const Text(
               'API: ${AppConfig.apiBaseUrl}',
-              style: const TextStyle(fontSize: 11, color: Colors.blueGrey),
+              style: TextStyle(fontSize: 11, color: Colors.blueGrey),
             ),
           ],
         ),

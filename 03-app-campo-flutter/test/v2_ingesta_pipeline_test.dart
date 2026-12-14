@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -55,10 +54,6 @@ class _FakeConnectivityService extends ConnectivityService {
 
   @override
   Stream<bool> get onOnlineChanged => Stream<bool>.value(online);
-
-  @override
-  Future<List<ConnectivityResult>> checkConnectivity() async =>
-      online ? [ConnectivityResult.wifi] : [ConnectivityResult.none];
 }
 
 void main() {
