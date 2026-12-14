@@ -42,6 +42,12 @@ jobs:
       - name: Run unit tests
         run: flutter test -r expanded
 
+      - name: Ensure Android project scaffold exists
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create . --platforms=android --org com.eolimpo --project-name olimpo_app_campo
+          fi
+
       - name: Build Debug APK
         run: |
           flutter build apk --debug \
