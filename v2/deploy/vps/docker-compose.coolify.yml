@@ -28,7 +28,7 @@ services:
 
   api-v2:
     build:
-      context: ../../..
+      context: .
       dockerfile: v2/api/Dockerfile
     restart: unless-stopped
     expose:
@@ -83,7 +83,7 @@ services:
 
   worker:
     build:
-      context: ../../..
+      context: .
       dockerfile: v2/worker/Dockerfile
     restart: unless-stopped
     environment:
@@ -125,7 +125,7 @@ services:
 
   beat:
     build:
-      context: ../../..
+      context: .
       dockerfile: v2/worker/Dockerfile
     restart: unless-stopped
     environment:
