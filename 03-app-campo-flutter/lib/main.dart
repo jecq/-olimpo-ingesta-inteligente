@@ -177,16 +177,71 @@ class _CampoShellPageState extends State<_CampoShellPage> {
               ),
             ],
           ),
-          body: IndexedStack(
-            index: _selectedIndex,
-            children: [
-              AutoCaptureScreen(
-                viewModel: _captureViewModel,
-                onCaptureQueuedOrCompleted: _queueViewModel.refreshQueue,
-              ),
-              OfflineQueueScreen(viewModel: _queueViewModel),
-            ],
-          ),
+          body: !_authService.isSignedIn
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Card(
+                      elevation: 2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.document_scanner,
+                              size: 56,
+                              color: Color(0xFF4F46E5),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Olimpo Campo · Ingesta v2',
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Inicia sesión con tu cuenta Google autorizada para escanear tarjetas y convertirlas en Tarjetas Digitales Interactivas.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Colors.blueGrey,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 48,
+                              child: FilledButton.icon(
+                                onPressed: () async {
+                                  await _authService.signIn();
+                                  if (mounted) setState(() {});
+                                },
+                                icon: const Icon(Icons.login),
+                                label: const Text('Iniciar sesión con Google'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : IndexedStack(
+                  index: _selectedIndex,
+                  children: [
+                    AutoCaptureScreen(
+                      viewModel: _captureViewModel,
+                      onCaptureQueuedOrCompleted: _queueViewModel.refreshQueue,
+                    ),
+                    OfflineQueueScreen(viewModel: _queueViewModel),
+                  ],
+                ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _selectedIndex,
             onDestinationSelected: (idx) {

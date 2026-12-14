@@ -148,6 +148,46 @@ class CaptureResultSheet extends StatelessWidget {
                 ),
               ],
             ),
+            if (result.publicCardUrl != null &&
+                result.publicCardUrl!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.teal.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.teal.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        result.publicCardUrl!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.teal.shade900,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Copiar enlace de Tarjeta Digital',
+                      onPressed: () {
+                        Clipboard.setData(
+                          ClipboardData(text: result.publicCardUrl!),
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Enlace de Tarjeta copiado.'),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.link, color: Colors.teal),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (provisionPreview != null) ...[
               const SizedBox(height: 12),
               Text(
