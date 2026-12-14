@@ -45,16 +45,20 @@ jobs:
       - name: Ensure Android project scaffold exists
         run: |
           if [ ! -d "android" ]; then
-            flutter create . --platforms=android --org com.eolimpo.v2 --project-name olimpo_app_campo
+            flutter create . --platforms=android --org com.eolimpo.campo --project-name olimpo_app_campo
           fi
 
       - name: Restore fixed debug keystore
-        if: ${{ env.HAS_KEYSTORE != '' }}
         env:
-          HAS_KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
         run: |
+          if [ -z "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
+            echo "ERROR: ANDROID_DEBUG_KEYSTORE_B64 secret is empty" >&2
+            exit 1
+          fi
           mkdir -p "$HOME/.android"
-          printf '%s' "$HAS_KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep "SHA1:"
 
       - name: Build Debug APK
         env:
@@ -64,7 +68,9 @@ jobs:
             --dart-define=API_BASE_URL=https://api-v2.olimpoenterprise.space \
             --dart-define=WEB_BASE_URL=https://tarjeta.olimpoenterprise.space \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID"
-          keytool -printcert -jarfile build/app/outputs/flutter-apk/app-debug.apk | grep -E "SHA1|SHA256"
+          CERT_OUT=$(keytool -printcert -jarfile build/app/outputs/flutter-apk/app-debug.apk)
+          echo "$CERT_OUT" | grep -E "SHA1|SHA256"
+          echo "$CERT_OUT" | grep -q "D9:7D:3E:EF:F4:D5:0A:3B:A6:D3:9D:E4:76:8A:77:7B:C3:B3:F9:0F"
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
