@@ -1,5 +1,5 @@
 services:
-  redis:
+  ingesta-redis:
     image: redis:7-alpine
     restart: unless-stopped
     command:
@@ -40,7 +40,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
       ALLOW_DEMO_FALLBACK: ${ALLOW_DEMO_FALLBACK:-false}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD}@ingesta-redis:6379/0
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       GOOGLE_JWKS_URL: ${GOOGLE_JWKS_URL:-https://www.googleapis.com/oauth2/v3/certs}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
@@ -57,7 +57,7 @@ services:
       RUN_MIGRATIONS_ON_START: ${RUN_MIGRATIONS_ON_START:-false}
       WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
     depends_on:
-      redis:
+      ingesta-redis:
         condition: service_healthy
     networks:
       - coolify
@@ -93,7 +93,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
       ALLOW_DEMO_FALLBACK: ${ALLOW_DEMO_FALLBACK:-false}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD}@ingesta-redis:6379/0
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID is required}
       GOOGLE_JWKS_URL: ${GOOGLE_JWKS_URL:-https://www.googleapis.com/oauth2/v3/certs}
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
@@ -110,7 +110,7 @@ services:
       WORKER_MODE: worker
       CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-2}
     depends_on:
-      redis:
+      ingesta-redis:
         condition: service_healthy
     networks:
       - ingesta-internal
@@ -135,7 +135,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
       ALLOW_DEMO_FALLBACK: ${ALLOW_DEMO_FALLBACK:-false}
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      REDIS_URL: redis://:${REDIS_PASSWORD}@ingesta-redis:6379/0
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:?R2_ACCOUNT_ID is required}
       R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?R2_ACCESS_KEY_ID is required}
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?R2_SECRET_ACCESS_KEY is required}
@@ -148,7 +148,7 @@ services:
       SMART_CARD_PUBLIC_BASE_URL: ${SMART_CARD_PUBLIC_BASE_URL:-https://tarjeta.olimpoenterprise.space}
       WORKER_MODE: beat
     depends_on:
-      redis:
+      ingesta-redis:
         condition: service_healthy
     networks:
       - ingesta-internal

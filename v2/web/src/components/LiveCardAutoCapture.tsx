@@ -239,7 +239,7 @@ export function LiveCardAutoCapture({
               ? "foto-libre"
               : "tarjeta";
         const file = await captureVideoFrameAsFile(video, captureCanvas, {
-          fullFrame: true,
+          fullFrame: assetType !== "BUSINESS_CARD",
           filenamePrefix: `${prefix}-${mode}`,
           jpegQuality: 0.95,
         });
