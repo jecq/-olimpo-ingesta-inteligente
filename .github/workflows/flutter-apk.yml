@@ -45,7 +45,7 @@ jobs:
       - name: Ensure Android project scaffold exists
         run: |
           if [ ! -d "android" ]; then
-            flutter create . --platforms=android --org com.eolimpo --project-name olimpo_app_campo
+            flutter create . --platforms=android --org com.eolimpo.v2 --project-name olimpo_app_campo
           fi
 
       - name: Restore fixed debug keystore
