@@ -334,7 +334,7 @@ def execute_intake_job(
     )
 
     slug = _build_slug(merchant.business_name, job.id)
-    public_url = f"{cfg.smart_card_public_base_url.rstrip('/')}/{slug}"
+    public_url = f"{cfg.smart_card_public_base_url.rstrip('/')}/c/{slug}"
     event_id = str(uuid.uuid4())
 
     smart_card_contract, provision_envelope = build_and_validate_contracts(
